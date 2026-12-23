@@ -133,6 +133,20 @@ class H(BaseHTTPRequestHandler):
                 self.send_header("Cache-Control", "no-store")
                 self.send_header("Content-Length", str(len(page)))
                 self.end_headers(); self.wfile.write(page)
+            elif p in ("/data.json", "/etf-monitor.html", "/emo.html",
+                       "/etf_data.json", "/emo_data.json"):
+                f = Path("/root/replica") / p.lstrip("/")
+                if f.exists():
+                    body = f.read_bytes()
+                    self.send_response(200)
+                    self.send_header("Content-Type",
+                        "text/html; charset=utf-8" if p.endswith(".html")
+                        else "application/json; charset=utf-8")
+                    self.send_header("Cache-Control", "no-store")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers(); self.wfile.write(body)
+                else:
+                    self._json({"error": "replica file not pushed yet"}, 404)
             elif p == "/gator_snapshot.json":
                 snap = snap_file()
                 if snap:
