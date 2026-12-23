@@ -85,6 +85,13 @@ def scheduler():
                 pass
         time.sleep(20)
 
+SNAP_FILE = Path(os.environ.get("GATOR_SNAPSHOT_FILE", "/root/gator_snapshot.json"))
+def snap_file():
+    try:
+        return json.loads(SNAP_FILE.read_text(encoding="utf-8"))
+    except Exception:
+        return None
+
 PAGE = """<!doctype html><html lang=zh><meta charset=utf-8>
 <title>鳄鱼派云端版</title><style>body{font-family:sans-serif;margin:24px;background:#0f1419;color:#e6e6e6}
 a{color:#7cc7ff}table{border-collapse:collapse}td,th{border:1px solid #333;padding:6px 12px}
@@ -112,28 +119,45 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self):
         u = urlparse(self.path); p = u.path
         try:
-            if p in ("/snapshot", "/snapshot/"):
+            if p in ("/", "/snapshot", "/snapshot/"):
                 page = (ROOT / "gator_cloud" / "snapshot_page.html").read_bytes()
+                nav = ('<nav style="max-width:1680px;margin:0 auto;padding:10px 14px 0;'
+                       'font-size:13px"><a style="color:#7cc7ff" href="/">盘面</a> · '
+                       '<a style="color:#7cc7ff" href="/auction">竞价留痕</a> · '
+                       '<a style="color:#7cc7ff" href="/position">持仓跟踪</a> · '
+                       '<a style="color:#7cc7ff" href="/pick">机会池</a> · '
+                       '<a style="color:#7cc7ff" href="/account">模拟账户</a></nav>').encode()
+                page = page.replace(b'<div class="wrap">', nav + b'<div class="wrap">', 1)
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.send_header("Cache-Control", "no-store")
                 self.send_header("Content-Length", str(len(page)))
                 self.end_headers(); self.wfile.write(page)
             elif p == "/gator_snapshot.json":
-                from .push_snapshot import snapshot
-                self._json(cached("snapshot", 20, snapshot))
-            elif p in ("/", "/auction", "/position", "/pick", "/account"):
+                snap = snap_file()
+                if snap:
+                    self._json(snap)
+                else:
+                    from .push_snapshot import snapshot
+                    self._json(cached("snapshot", 20, snapshot))
+            elif p in ("/auction", "/position", "/pick", "/account"):
                 body = PAGE.encode()
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers(); self.wfile.write(body)
             elif p == "/api/data":
-                self._json({"indices": cached("idx", 15, em.indices),
-                            "breadth": cached("br", 120, em.breadth),
-                            "limit_up": cached("zt", 120, lambda: em.limit_pool("ZT")),
-                            "limit_down": cached("dt", 120, lambda: em.limit_pool("DT")),
-                            "da": cached("da", 120, em.da_infosource)})
+                snap = snap_file()
+                if snap:
+                    self._json({k: snap.get(k) for k in
+                                ("generated_at", "indices", "breadth", "limit_up",
+                                 "limit_down", "boards", "da")})
+                else:
+                    self._json({"indices": cached("idx", 15, em.indices),
+                                "breadth": cached("br", 120, em.breadth),
+                                "limit_up": cached("zt", 120, lambda: em.limit_pool("ZT")),
+                                "limit_down": cached("dt", 120, lambda: em.limit_pool("DT")),
+                                "da": cached("da", 120, em.da_infosource)})
             elif p == "/api/auction":
                 day = datetime.now(CST).strftime("%Y%m%d")
                 f = TRACE_DIR / f"auction_{day}.jsonl"
@@ -146,10 +170,23 @@ class H(BaseHTTPRequestHandler):
             elif p == "/api/auction/capture":
                 self._json(auction_capture())
             elif p == "/api/position":
-                self._json(positions_payload())
+                snap = snap_file()
+                payload = positions_payload()
+                if not payload.get("configured") and snap:
+                    payload["watch_quotes"] = snap.get("watch_quotes")
+                self._json(payload)
             elif p == "/api/pick":
-                self._json({"gainers": cached("gain", 60, lambda: em.gainers(30)),
-                            "limit_up": cached("zt", 120, lambda: em.limit_pool("ZT"))})
+                snap = snap_file()
+                if snap:
+                    self._json({"generated_at": snap.get("generated_at"),
+                                "gainers": snap.get("pick"),
+                                "top_gainers": (snap.get("breadth") or {}).get("top_gainers"),
+                                "top_amount": (snap.get("breadth") or {}).get("top_amount"),
+                                "boards": snap.get("boards"),
+                                "limit_up": snap.get("limit_up")})
+                else:
+                    self._json({"gainers": cached("gain", 60, lambda: em.gainers(30)),
+                                "limit_up": cached("zt", 120, lambda: em.limit_pool("ZT"))})
             elif p == "/api/account":
                 from gator_v2 import sim
                 sim.init_schema(); sim.ensure_accounts()
