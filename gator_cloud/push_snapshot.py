@@ -11,7 +11,7 @@ from gator_cloud import eastmoney as em
 from gator_cloud.sources import quotes_multi
 from gator_cloud.private_cfg import load_watchlist
 
-SANDBOX = "6aea2a0e-11d0-4e33-b32f-789e7d18eed3"
+SANDBOX = os.environ.get("GATOR_DAYTONA_SANDBOX", "6aea2a0e-11d0-4e33-b32f-789e7d18eed3")
 PAGE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "snapshot_page.html")
 
 
