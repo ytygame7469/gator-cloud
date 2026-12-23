@@ -7,11 +7,15 @@ from gator_cloud import eastmoney as em
 from gator_cloud.sources import quotes_multi
 SANDBOX = "6aea2a0e-11d0-4e33-b32f-789e7d18eed3"
 def snapshot():
+    def safe(fn):
+        try: return fn()
+        except Exception as e: return {"error": f"{type(e).__name__}: {e}", "as_of": em._now()}
     snap = {"generated_at": em._now(), "edition": "gator-cloud",
-            "indices": em.indices(), "breadth": em.breadth(),
-            "limit_up": em.limit_pool("ZT"), "limit_down": em.limit_pool("DT"),
-            "pick": em.gainers(30), "da": em.da_infosource(),
-            "watch_quotes": quotes_multi(["600519", "300750", "601127"])}
+            "indices": safe(em.indices), "breadth": safe(em.breadth),
+            "limit_up": safe(lambda: em.limit_pool("ZT")),
+            "limit_down": safe(lambda: em.limit_pool("DT")),
+            "pick": safe(lambda: em.gainers(30)), "da": safe(em.da_infosource),
+            "watch_quotes": safe(lambda: quotes_multi(["600519", "300750", "601127"]))}
     return snap
 def push(snap):
     b64 = base64.b64encode(json.dumps(snap, ensure_ascii=False).encode()).decode()
@@ -23,4 +27,4 @@ def push(snap):
 if __name__ == "__main__":
     s = snapshot(); print(push(s)[:300])
     print("indices", [(i["name"], i["price"]) for i in s["indices"]["indices"]])
-    print("breadth", s["breadth"]["total"], s["breadth"]["up"], s["breadth"]["down"])
+    print("breadth", s["breadth"].get("total"), s["breadth"].get("up"), s["breadth"].get("down"), s["breadth"].get("error"))
