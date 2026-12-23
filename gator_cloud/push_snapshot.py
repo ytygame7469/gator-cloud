@@ -41,6 +41,7 @@ def snapshot():
         "limit_up": (lambda: em.limit_pool("ZT"), "eastmoney push2ex ZTPool", "涨停池(沪深北含ST)"),
         "limit_down": (lambda: em.limit_pool("DT"), "eastmoney push2ex DTPool", "跌停池(沪深北含ST)"),
         "pick": (lambda: em.gainers(30), "eastmoney push2 clist", "沪深北三市涨幅榜"),
+        "boards": (em.boards, "eastmoney push2 clist 板块", "行业/概念板块涨幅榜"),
         "da": (em.da_infosource, "DA infosource.json", "AI盘面判断/题材/风险(DA资讯)"),
         "watch_quotes": (watch_payload, "private_config", "关注票(私有配置)"),
     }
