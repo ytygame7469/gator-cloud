@@ -80,7 +80,7 @@ def snapshot():
                                    ("limit_down", "limit_down_approx", "跌停")):
         sec = snap.get(key) or {}
         approx = br.get(approx_key) or {}
-        if approx and not sec.get("error") and (approx.get("count") or 0) > (sec.get("count") or 0):
+        if approx and not sec.get("error"):  # 成员不同也要补（计数相等也可能差ST）
             # 东财池不含 ST，推算含 ST 档：补齐差额并标注口径
             have = {r.get("code") for r in sec.get("rows") or []}
             extra = [r for r in approx.get("rows") or [] if r.get("code") not in have]
@@ -108,8 +108,8 @@ def push(snap, page_path=None):
         cmds.append(f"echo {pb64} | base64 -d > /root/gator_snapshot.html")
     cmds.append("cp /root/gator_snapshot.html /root/gator-cloud/gator_cloud/snapshot_page.html 2>/dev/null || true")
     cmds.append("curl -s --max-time 5 http://127.0.0.1:8645/health >/dev/null || "
-                "(cd /root/gator-cloud && TZ=Asia/Shanghai nohup python3 -m gator_cloud.server "
-                "--port 8645 > /root/gator_server.log 2>&1 & sleep 2)")
+                "(cd /root/gator-cloud && setsid python3 -m gator_cloud.server --port 8645 "
+                "< /dev/null > /root/gator_server.log 2>&1 & sleep 2)")
     cmd = " && ".join(cmds) + " && wc -c /root/gator_snapshot.json /root/gator_snapshot.html"
     helper = os.path.expanduser("~/workspace/custom-connectors/custom.daytona/bin/daytona_api.py")
     helper = os.environ.get("DAYTONA_HELPER", helper)
