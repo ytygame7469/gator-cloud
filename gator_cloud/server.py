@@ -30,14 +30,11 @@ def cached(key, ttl, fn):
     return val
 
 def watchlist():
-    cfg = ROOT / "watch_config.json"
-    if cfg.exists():
-        try:
-            return [str(x).lower().removeprefix("sh").removeprefix("sz")
-                    for x in json.loads(cfg.read_text(encoding="utf-8")).get("watchlist") or []]
-        except Exception:
-            pass
-    return ["600519", "300750", "601127"]
+    """关注票只从私有配置读取（环境变量 GATOR_PRIVATE_WATCH 或 ~/.gator_private/）；
+    未配置返回空列表，绝不写死示例票。"""
+    from .private_cfg import load_watchlist
+    codes, _meta = load_watchlist()
+    return codes
 
 def positions_payload():
     """持仓只走私有配置（环境变量/家目录），页面只出代码与行情，不回显股数成本。"""
@@ -93,7 +90,7 @@ PAGE = """<!doctype html><html lang=zh><meta charset=utf-8>
 a{color:#7cc7ff}table{border-collapse:collapse}td,th{border:1px solid #333;padding:6px 12px}
 .card{background:#1a222c;border-radius:8px;padding:16px;margin:12px 0}small{color:#9aa}</style>
 <h2>鳄鱼派 · 纯云端版（东财实时源）</h2>
-<nav><a href=/>盘面</a> · <a href=/auction>竞价留痕</a> · <a href=/position>持仓跟踪</a> ·
+<nav><a href=/>盘面</a> · <a href=/snapshot>实时快照页</a> · <a href=/auction>竞价留痕</a> · <a href=/position>持仓跟踪</a> ·
 <a href=/pick>机会池</a> · <a href=/account>模拟账户</a></nav><div id=app>加载中…</div>
 <script>
 const api=location.pathname=='/'?'/api/data':location.pathname=='/auction'?'/api/auction':
@@ -109,12 +106,23 @@ class H(BaseHTTPRequestHandler):
         body = json.dumps(obj, ensure_ascii=False).encode()
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers(); self.wfile.write(body)
     def do_GET(self):
         u = urlparse(self.path); p = u.path
         try:
-            if p in ("/", "/auction", "/position", "/pick", "/account"):
+            if p in ("/snapshot", "/snapshot/"):
+                page = (ROOT / "gator_cloud" / "snapshot_page.html").read_bytes()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", str(len(page)))
+                self.end_headers(); self.wfile.write(page)
+            elif p == "/gator_snapshot.json":
+                from .push_snapshot import snapshot
+                self._json(cached("snapshot", 20, snapshot))
+            elif p in ("/", "/auction", "/position", "/pick", "/account"):
                 body = PAGE.encode()
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")

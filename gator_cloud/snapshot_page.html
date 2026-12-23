@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>鳄鱼派 · 纯云端版盘面</title>
+<style>
+:root{--bg:#0f1419;--card:#1a222c;--card2:#202a36;--fg:#e6e6e6;--mut:#93a4b6;--line:#2c3845;--up:#ff4d4f;--dn:#2ecc71;--warn:#ffb020;--err:#ff5c5c;--accent:#7cc7ff}
+*{box-sizing:border-box}
+body{margin:0;padding:14px;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--fg);font-size:14px;line-height:1.5}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin-bottom:12px}
+h1{font-size:18px;margin:0}
+.gen{color:var(--mut);font-size:13px}
+.stale-banner{display:none;width:100%;background:#5a1414;border:1px solid var(--err);color:#ffd7d7;padding:10px 14px;border-radius:8px;font-weight:700;font-size:15px}
+.stale-banner.on{display:block}
+.toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-left:auto;font-size:12px;color:var(--mut)}
+button{background:var(--card2);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:6px 12px;font-size:13px;cursor:pointer}
+button:active{background:#2b3a4a}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;min-width:0}
+.card.wide{grid-column:1/-1}
+.card.err{border-color:var(--err)}
+.card h2{font-size:15px;margin:0 0 8px;display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.meta{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}
+.badge{display:inline-block;background:var(--card2);border:1px solid var(--line);color:var(--mut);border-radius:5px;padding:1px 6px;font-size:11px;max-width:100%;overflow-wrap:anywhere}
+.badge b{color:#cfe0f0;font-weight:600}
+.num-row{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:baseline}
+.big{font-size:24px;font-weight:700}
+.lbl{color:var(--mut);font-size:12px;margin-right:4px}
+.up{color:var(--up)}.dn{color:var(--dn)}.mut{color:var(--mut)}
+.notice{margin-top:8px;padding:7px 10px;border-radius:6px;background:#3a2a10;border:1px solid var(--warn);color:#ffd98a;font-size:13px}
+.notice.err{background:#3a1515;border-color:var(--err);color:#ffb3b3}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:4px 6px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{color:var(--mut);font-weight:500}
+.tr-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.code{color:var(--mut);font-size:12px}
+pre{white-space:pre-wrap;word-break:break-word;margin:6px 0 0;font-size:12px;color:#cfe0f0;background:var(--card2);padding:8px;border-radius:6px;max-height:180px;overflow:auto}
+.kv{margin:2px 0}
+.kv .k{color:var(--mut)}
+@media(max-width:560px){
+ body{padding:10px;font-size:13px}
+ .grid{grid-template-columns:1fr;gap:10px}
+ .big{font-size:21px}
+ h1{font-size:16px}
+ th,td{padding:3px 5px;font-size:12px}
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>鳄鱼派 · 纯云端版盘面</h1>
+  <span class="gen" id="genInfo">加载中…</span>
+  <span class="gen" id="ageInfo"></span>
+  <div class="toolbar">
+    <span id="nextInfo"></span>
+    <button id="refreshBtn" type="button">立即刷新</button>
+  </div>
+  <div class="stale-banner" id="staleBanner"></div>
+</header>
+<div class="grid" id="grid"><div class="card wide mut">首次加载 gator_snapshot.json …</div></div>
+
+<script>
+(function(){
+  var REFRESH_MS = 60000;
+  var STALE_MIN = 6;
+  var lastSnap = null, lastOkAt = null, nextAt = 0;
+
+  function esc(v){
+    return String(v==null?'':v).replace(/[&<>"']/g, function(c){
+      return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+    });
+  }
+  function num(v, d){
+    if(v===null||v===undefined||v===''||isNaN(Number(v))) return '—';
+    return Number(v).toFixed(d==null?2:d);
+  }
+  function parseCST(s){
+    if(!s) return null;
+    var t = String(s).trim().replace(' ','T');
+    if(!/[zZ]|[+-]\d\d:?\d\d$/.test(t)) t += '+08:00';
+    var d = new Date(t);
+    return isNaN(d.getTime()) ? null : d;
+  }
+  function hhmm(s){
+    if(!s) return '—';
+    var m = String(s).match(/(\d{1,2}:\d{2})/);
+    return m ? m[1] : String(s);
+  }
+  function ageMin(){
+    if(!lastSnap) return null;
+    var g = parseCST(lastSnap.generated_at);
+    if(!g) return null;
+    return (Date.now() - g.getTime()) / 60000;
+  }
+  function meta(sect){
+    sect = sect || {};
+    function b(label, val){
+      return '<span class="badge"><b>'+label+'</b> '+esc(val==null||val===''?'—':val)+'</span>';
+    }
+    return '<div class="meta">'+b('source', sect.source)+b('as_of', sect.as_of)+b('scope', sect.scope)+'</div>';
+  }
+  function clsPct(v){
+    var n = Number(v);
+    if(isNaN(n)||n===0) return 'mut';
+    return n>0 ? 'up' : 'dn';
+  }
+  function errBlock(sect){
+    return '<div class="notice err">数据获取失败：'+esc(sect.error||'未知错误')+
+      '<br>时间：'+esc(sect.as_of||'—')+'</div>';
+  }
+
+  function cardIndices(s){
+    var rows = (s.indices||[]);
+    var h = '<div class="card"><h2>六指数</h2>'+meta(s);
+    if(s.error) return h+errBlock(s)+'</div>';
+    if(!rows.length) return h+'<div class="mut">暂无数据</div></div>';
+    h += '<div class="tr-scroll"><table><thead><tr><th>指数</th><th>现价</th><th>涨跌幅</th><th>涨跌</th><th>成交额(亿)</th></tr></thead><tbody>';
+    rows.forEach(function(x){
+      h += '<tr><td>'+esc(x.name)+' <span class="code">'+esc(x.code)+'</span></td>'+
+        '<td>'+num(x.price)+'</td>'+
+        '<td class="'+clsPct(x.pct)+'">'+(x.pct==null?'—':(Number(x.pct)>0?'+':'')+num(x.pct)+'%')+'</td>'+
+        '<td class="'+clsPct(x.chg)+'">'+num(x.chg)+'</td>'+
+        '<td>'+num(x.amount_yi)+'</td></tr>';
+    });
+    return h+'</tbody></table></div></div>';
+  }
+
+  function cardBreadth(s){
+    var h = '<div class="card"><h2>涨跌家数 <span class="badge">沪深北三市含ST</span></h2>'+meta(s);
+    if(s.error && s.total==null) return h+errBlock(s)+'</div>';
+    var staleNote = '';
+    if(s.stale){
+      staleNote = '<div class="notice">家数数据截至 '+esc(hhmm(s.as_of))+'，源断连用缓存'+
+        (s.stale_reason?'（'+esc(s.stale_reason)+'）':'')+'</div>';
+    }
+    if(s.error && !s.stale) return h+errBlock(s)+'</div>';
+    h += '<div class="num-row">'+
+      '<span><span class="lbl">涨</span><span class="big up">'+(s.up==null?'—':esc(s.up))+'</span></span>'+
+      '<span><span class="lbl">跌</span><span class="big dn">'+(s.down==null?'—':esc(s.down))+'</span></span>'+
+      '<span><span class="lbl">平</span><span class="big mut">'+(s.flat==null?'—':esc(s.flat))+'</span></span>'+
+      '<span><span class="lbl">总数</span><span class="big">'+(s.total==null?'—':esc(s.total))+'</span></span>'+
+      '</div>';
+    h += '<div class="kv mut" style="margin-top:8px">成交额(亿)：'+num(s.amount_yi)+
+         (s.partial?' · <span class="up">partial</span>':'')+
+         (s.fallback_from?' · 东财断连→新浪兜底':'')+'</div>';
+    h += staleNote;
+    if(s.stale && !(s.error===undefined) && s.error) h += '<div class="notice err">'+esc(s.error)+'</div>';
+    return h+'</div>';
+  }
+
+  function cardPool(title, s){
+    var h = '<div class="card"><h2>'+esc(title)+' <span class="badge">共 '+(s.count==null?'—':esc(s.count))+' 家</span></h2>'+meta(s);
+    if(s.error) return h+errBlock(s)+'</div>';
+    var rows = s.rows||[];
+    h += '<div class="kv mut">日期：'+esc(s.date||'—')+'</div>';
+    if(!rows.length) return h+'<div class="mut" style="margin-top:6px">当前无数据（可能非交易时段或尚未封板）</div></div>';
+    h += '<div class="tr-scroll"><table><thead><tr><th>名称</th><th>代码</th><th>涨幅</th><th>连板</th></tr></thead><tbody>';
+    rows.slice(0,12).forEach(function(r){
+      h += '<tr><td>'+esc(r.name)+'</td><td class="code">'+esc(r.code)+'</td><td class="up">'+
+        (r.pct==null?'—':esc(r.pct)+'%')+'</td><td>'+esc(r.boards==null?'—':r.boards)+'</td></tr>';
+    });
+    return h+'</tbody></table></div></div>';
+  }
+
+  function cardPick(s){
+    var h = '<div class="card"><h2>机会池 · 涨幅榜</h2>'+meta(s);
+    if(s.error) return h+errBlock(s)+'</div>';
+    var rows = s.rows||[];
+    if(!rows.length) return h+'<div class="mut">暂无数据</div></div>';
+    h += '<div class="tr-scroll"><table><thead><tr><th>名称</th><th>代码</th><th>现价</th><th>涨幅</th><th>成交额(亿)</th><th>换手%</th></tr></thead><tbody>';
+    rows.slice(0,15).forEach(function(r){
+      h += '<tr><td>'+esc(r.name)+'</td><td class="code">'+esc(r.code)+'</td><td>'+num(r.price)+
+        '</td><td class="'+clsPct(r.pct)+'">'+(r.pct==null?'—':(Number(r.pct)>0?'+':'')+num(r.pct)+'%')+
+        '</td><td>'+num(r.amount_yi)+'</td><td>'+num(r.turnover)+'</td></tr>';
+    });
+    return h+'</tbody></table></div></div>';
+  }
+
+  function cardDA(s){
+    var h = '<div class="card"><h2>DA判断</h2>'+meta(s);
+    if(s.error) return h+errBlock(s)+'</div>';
+    h += '<div class="kv"><span class="k">phase：</span>'+esc(s.phase==null?'—':s.phase)+
+         ' · <span class="k">generated_at：</span>'+esc(s.generated_at||'—')+'</div>';
+    var v = s.verdict;
+    if(v!=null){
+      h += '<div class="kv"><span class="k">verdict：</span>'+
+        (typeof v==='object' ? '</div><pre>'+esc(JSON.stringify(v,null,1))+'</pre>' : esc(v)+'</div>');
+    }
+    if(s.themes){
+      h += '<div class="kv"><span class="k">themes：</span></div><pre>'+esc(JSON.stringify(s.themes,null,1))+'</pre>';
+    }
+    if(s.ai_judgment){
+      h += '<div class="kv"><span class="k">ai_judgment：</span></div><pre>'+
+        esc(typeof s.ai_judgment==='string'?s.ai_judgment:JSON.stringify(s.ai_judgment,null,1))+'</pre>';
+    }
+    if(s.errors && (Array.isArray(s.errors)?s.errors.length:true)){
+      h += '<div class="notice err">DA errors：'+esc(JSON.stringify(s.errors))+'</div>';
+    }
+    return h+'</div>';
+  }
+
+  function cardWatch(s){
+    var h = '<div class="card"><h2>关注票</h2>'+meta(s);
+    if(s.error) return h+errBlock(s)+'</div>';
+    if(s.configured===false || s.status==='no_private_config'){
+      return h+'<div class="notice">未配置私有关注票（no_private_config）。关注票只从环境变量或 ~/.gator_private/ 私有配置读取，公开页不展示任何持仓/股数/成本。</div></div>';
+    }
+    var q = s.quotes||{};
+    var codes = Object.keys(q);
+    if(!codes.length) return h+'<div class="mut">私有配置已读取，但暂无行情</div></div>';
+    h += '<div class="tr-scroll"><table><thead><tr><th>名称</th><th>代码</th><th>现价</th><th>涨跌幅</th><th>源</th></tr></thead><tbody>';
+    codes.forEach(function(c){
+      var x = q[c]||{};
+      h += '<tr><td>'+esc(x.name||'—')+'</td><td class="code">'+esc(c)+'</td><td>'+
+        (x.preopen_last_close?'<span class="mut">昨收 </span>':'')+num(x.price)+
+        '</td><td class="'+clsPct(x.pct)+'">'+(x.pct==null?'—':(Number(x.pct)>0?'+':'')+num(x.pct)+'%')+
+        '</td><td class="code">'+esc(x.src||'—')+'</td></tr>';
+    });
+    return h+'</tbody></table></div></div>';
+  }
+
+  function render(){
+    var grid = document.getElementById('grid');
+    if(!lastSnap){ grid.innerHTML = '<div class="card wide notice err">尚未取到 gator_snapshot.json</div>'; return; }
+    var s = lastSnap;
+    var parts = [];
+    function safeCard(fn){
+      try { parts.push(fn()); }
+      catch(e){
+        parts.push('<div class="card err"><div class="notice err">该卡片渲染失败：'+esc(e && e.message || e)+'</div></div>');
+      }
+    }
+    safeCard(function(){ return cardIndices(s.indices||{}); });
+    safeCard(function(){ return cardBreadth(s.breadth||{}); });
+    safeCard(function(){ return cardPool('涨停池', s.limit_up||{}); });
+    safeCard(function(){ return cardPool('跌停池', s.limit_down||{}); });
+    safeCard(function(){ return cardPick(s.pick||{}); });
+    safeCard(function(){ return cardDA(s.da||{}); });
+    safeCard(function(){ return cardWatch(s.watch_quotes||{}); });
+    grid.innerHTML = parts.join('');
+  }
+
+  function renderHeader(){
+    var genEl = document.getElementById('genInfo');
+    var ageEl = document.getElementById('ageInfo');
+    var banner = document.getElementById('staleBanner');
+    var nextEl = document.getElementById('nextInfo');
+    if(lastSnap){
+      genEl.textContent = '快照生成时间：' + (lastSnap.generated_at || '—');
+      var a = ageMin();
+      if(a==null){ ageEl.textContent = ''; banner.className='stale-banner'; }
+      else {
+        var am = Math.max(0, Math.floor(a));
+        ageEl.textContent = '数据年龄：' + (a<1 ? '刚刚' : am + ' 分钟前');
+        if(a > STALE_MIN){
+          banner.textContent = '⚠ 快照已过期：已 ' + am + ' 分钟未更新（阈值 ' + STALE_MIN + ' 分钟），生成于 ' + (lastSnap.generated_at||'—');
+          banner.className = 'stale-banner on';
+        } else {
+          banner.className = 'stale-banner';
+          banner.textContent = '';
+        }
+      }
+    }
+    if(lastOkAt){
+      var left = Math.max(0, Math.ceil((nextAt - Date.now())/1000));
+      nextEl.textContent = '每 60 秒自动刷新 · ' + left + ' 秒后重拉 gator_snapshot.json';
+    }
+  }
+
+  function load(){
+    nextAt = Date.now() + REFRESH_MS;
+    fetch('gator_snapshot.json?t=' + Date.now(), {cache:'no-store'})
+      .then(function(r){ if(!r.ok) throw new Error('HTTP '+r.status); return r.json(); })
+      .then(function(d){
+        lastSnap = d; lastOkAt = Date.now();
+        render(); renderHeader();
+      })
+      .catch(function(e){
+        lastOkAt = Date.now();
+        var grid = document.getElementById('grid');
+        var box = document.createElement('div');
+        box.className = 'card wide notice err';
+        box.textContent = '拉取 gator_snapshot.json 失败：' + (e && e.message || e) + '（' + new Date().toLocaleTimeString() + '），' +
+          (lastSnap ? '以下仍为上一份快照' : '暂无快照');
+        if(lastSnap){
+          var old = document.getElementById('fetchErr');
+          if(old) old.remove();
+          box.id = 'fetchErr';
+          grid.parentNode.insertBefore(box, grid);
+        } else {
+          grid.innerHTML = '';
+          grid.appendChild(box);
+        }
+        renderHeader();
+      });
+  }
+
+  document.getElementById('refreshBtn').addEventListener('click', load);
+  load();
+  setInterval(load, REFRESH_MS);
+  setInterval(renderHeader, 1000);
+})();
+</script>
+</body>
+</html>
