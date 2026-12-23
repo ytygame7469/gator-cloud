@@ -255,7 +255,7 @@ def boards(n=15):
         q = urllib.parse.urlencode({"pn": 1, "pz": n, "po": 1, "np": 1, "fltt": 2,
             "invt": 2, "fid": "f3", "fs": fs,
             "fields": "f12,f14,f3,f6,f104,f105,f128,f136"})
-        d = _get(f"/api/qt/clist/get?{q}", attempts=2, base_sleep=0.5, timeout=8)
+        d = _get(f"/api/qt/clist/get?{q}", attempts=1, timeout=5)  # 5秒硬超时快失败走缓存stale
         out[key] = [{"code": r.get("f12"), "name": r.get("f14"), "pct": r.get("f3"),
                      "amount_yi": round((r["f6"] if isinstance(r.get("f6"), (int, float)) else 0) / 1e8, 1),
                      "up": r.get("f104"), "down": r.get("f105"),
