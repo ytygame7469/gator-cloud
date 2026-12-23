@@ -39,7 +39,7 @@ INDICES = [("1.000001","上证指数"),("0.399001","深证成指"),("0.399006","
            ("1.000688","科创50"),("1.000300","沪深300"),("1.000852","中证1000")]
 def indices():
     ids = ",".join(i for i, _ in INDICES)
-    d = _get(f"/api/qt/ulist.np/get?fltt=2&fields=f12,f14,f2,f3,f4,f6&secids={ids}")
+    d = _get(f"/api/qt/ulist.np/get?fltt=2&fields=f12,f14,f2,f3,f4,f6&secids={ids}", attempts=1, timeout=6)  # 快失败切新浪兜底，勿拖过分段超时
     out = []
     for x in (d.get("data") or {}).get("diff") or []:
         out.append({"code": x.get("f12"), "name": x.get("f14"), "price": x.get("f2"),
