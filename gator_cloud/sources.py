@@ -55,7 +55,7 @@ def optional_sources_status():
             "note": "同花顺/Wind 填环境变量后接入交叉验证，未配置不冒充已接入"}
 
 
-def sina_breadth(max_pages=80, workers=4, batch=16):
+def sina_breadth(max_pages=80, workers=8, batch=16):
     """新浪全市场涨跌家数兜底（node=hs_a，沪深北含ST；amount 单位元→亿元）。
 
     完整性闸门：必须翻到自然末页（某页 <100 条/空）且总数合理，否则抛错不冒充截面。
@@ -88,7 +88,7 @@ def sina_breadth(max_pages=80, workers=4, batch=16):
             try:
                 req = urllib.request.Request(url, headers={
                     "User-Agent": "Mozilla/5.0", "Referer": "https://finance.sina.com.cn"})
-                with urllib.request.urlopen(req, timeout=15) as r:
+                with urllib.request.urlopen(req, timeout=10) as r:
                     txt = r.read().decode("gbk", errors="ignore")
                 return json.loads(txt) if txt.strip() else []
             except Exception as e:
