@@ -105,7 +105,7 @@ def _breadth_eastmoney():
         q = urllib.parse.urlencode({"pn": pn, "pz": 100, "po": 1, "np": 1, "fltt": 2, "invt": 2,
             "fid": "f3", "fs": FS_ALL, "fields": "f12,f3,f6"})
         # 单页 3 次尝试 + 退避；页间降频在提交处控制
-        d = _get(f"/api/qt/clist/get?{q}", attempts=3, base_sleep=0.6, timeout=12)
+        d = _get(f"/api/qt/clist/get?{q}", attempts=1, base_sleep=0.4, timeout=6)
         data = d.get("data") or {}
         return data.get("total") or 0, data.get("diff") or []
 
@@ -141,7 +141,13 @@ def breadth():
     """全市场涨跌家数：东财主源 → 新浪兜底 → 本地缓存（stale=true 保留原始 as_of）。"""
     em_err = None
     try:
-        res = _breadth_eastmoney()
+        # 东财 clist 云端经常断连/挂死：给 20 秒预算，超时直接切新浪，不拖整轮
+        from concurrent.futures import ThreadPoolExecutor as _TPE
+        _ex = _TPE(max_workers=1)
+        try:
+            res = _ex.submit(_breadth_eastmoney).result(timeout=20)
+        finally:
+            _ex.shutdown(wait=False)
         res["stale"] = False
         res["cache_as_of"] = res["as_of"]
         _cache_write(res)
