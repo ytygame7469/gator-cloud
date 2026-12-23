@@ -129,6 +129,34 @@ tbody tr:hover{background:rgba(148,163,184,.06)}
   function metaBar(sect){const o=sect||{};const tag=(k,v)=>`<span class="mtag"><b>${k}</b><span class="mono">${esc(v==null||v===''?'—':v)}</span></span>`;return `<div class="meta">${tag('source',o.source)}${tag('as_of',o.as_of)}${tag('scope',o.scope)}</div>`;}
   function errBlock(sect){const o=sect||{};return `<div class="notice err">数据获取失败：${esc(o.error||'未知错误')}<br><span class="mono">as_of: ${esc(o.as_of||'—')}</span></div>`;}
 
+
+  function cardDecision(s){
+    if(s.error)return `<section class="card col-12 err"><div class="card-head"><h2 class="card-title">决策驾驶舱</h2></div>${metaBar(s)}${errBlock(s)}</section>`;
+    const h=s.hero||{},c=s.cockpit||{};
+    const age=s.as_of?((Date.now()-parseCST(s.as_of).getTime())/60000):null;
+    const locked=age!=null&&age>15;
+    const ev=Array.isArray(h.evidences)?h.evidences:[];
+    const evPass=ev.filter(e=>e.pass).length;
+    let body=`<div class="notice ${h.allowed_new_buy?'':'err'}" style="font-size:15px"><strong>${esc(h.verdict||'—')}</strong> · 仓位上限 <strong class="num">${h.max_equity==null?'—':Math.round(h.max_equity*100)+'%'}</strong> · ${h.allowed_new_buy?'允许新增(仍须五证)':'禁止新增·仅观察'} · 解禁五证 <strong class="num">${evPass}/${ev.length}</strong>${locked?` · <strong>数据过期${age.toFixed(0)}分钟，决策锁定</strong>`:''}</div>`;
+    body+=`<div style="margin:6px 0;font-size:13px">${esc(h.one_line||'')}</div>`;
+    body+='<div class="kpi-row">'+[['L2环境',h.l2_state],['L1恐贪',h.l1_state],['L3主线',h.mainline_verdict||h.l3_state],['仓位带',h.l1_band]].map(([k,v])=>`<div class="kpi"><div class="kpi-lbl">${k}</div><div class="kpi-val" style="font-size:14px">${esc(v||'—')}</div></div>`).join('')+'</div>';
+    if(ev.length)body+='<div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">'+ev.map(e=>`<span class="pill ${e.pass?'':'err'}" title="${esc(e.value||'')}">${e.pass?'✓':'✗'} ${esc(e.name)}</span>`).join('')+'</div>';
+    const mc=Array.isArray(h.money_core)?h.money_core:[];
+    if(mc.length)body+='<div class="sub-title"><span>赚钱效应核心组</span></div><div class="kpi-row">'+mc.map(m=>`<div class="kpi"><div class="kpi-lbl">${esc(m.name)}</div><div class="kpi-val num" style="font-size:15px">${num(m.value,1)}</div><div class="mut" style="font-size:11px">${esc(m.band||'')} ${esc(m.note||'')}</div></div>`).join('')+'</div>';
+    const top3=Array.isArray(c.mainline_top3)?c.mainline_top3:[];
+    if(top3.length){
+      body+='<div class="sub-title"><span>主线沉淀 Top3（左代理灰显观察 / 右真沉淀）</span><span class="mut mono">真沉淀截至 '+esc(s.sediment_as_of||'—')+'</span></div>';
+      body+='<div class="tbl-wrap"><table><thead><tr><th>行业</th><th class="r">成交占比代理</th><th class="r">真沉淀率</th><th>判定</th><th>阶段</th></tr></thead><tbody>'+
+        top3.map(t=>`<tr><td>${esc(t.industry)}${t.divergence?' <span class="pill err">虚假繁荣</span>':''}</td><td class="r num mut">${num(t.amount_share,2)}%</td><td class="r num"><strong>${num(t.true_rate,3)}%</strong></td><td>${esc(t.true_verdict||'—')}</td><td>${esc(t.stage||'—')}</td></tr>`).join('')+'</tbody></table></div>';
+    }
+    const cand=Array.isArray(c.candidates)?c.candidates.slice(0,5):[];
+    body+='<div class="sub-title"><span>候选（五道质量门，过门≠可下单）</span><span class="mut mono">'+esc(c.candidates_date||'')+(c.candidates_is_today?'':' · 非今日候选')+'</span></div>';
+    if(cand.length)body+='<div class="tbl-wrap" style="'+(c.candidates_is_today?'':'opacity:.55')+'"><table><thead><tr><th>名称</th><th>行业</th><th class="r">涨幅</th><th>五道门</th></tr></thead><tbody>'+
+      cand.map(x=>`<tr><td>${esc(x.name)} <span class="code mono">${esc(x.code)}</span></td><td>${esc(x.industry||'—')}</td><td class="r num ${clsPct(x.pct)}">${fmtPct(x.pct)}</td><td>${(x.gates||[]).map(g=>`<span class="pill ${g.status==='pass'?'':(g.status==='fail'?'err':'warn')}" title="${esc(g.detail||'')}">${esc(g.name)}</span>`).join(' ')}</td></tr>`).join('')+'</tbody></table></div>';
+    else body+='<div class="empty">无过门候选</div>';
+    if(c.discipline)body+=`<div class="notice" style="margin-top:8px">${esc(c.discipline)}</div>`;
+    return `<section class="card col-12 ${locked?'stale-lock':''}" id="sec-decision"><div class="card-head"><h2 class="card-title">决策驾驶舱</h2><span class="pill">五证唯一触发</span></div>${metaBar(s)}${body}</section>`;
+  }
   function cardIndices(s){
     const rows=Array.isArray(s.indices)?s.indices:[];let body='';
     if(s.error&&!rows.length)body=errBlock(s);
@@ -310,6 +338,7 @@ tbody tr:hover{background:rgba(148,163,184,.06)}
     const s=lastSnap;
     document.getElementById('editionTag').textContent=s.edition||'gator-cloud';
     const sections=[
+      ()=>cardDecision(s.decision||{}),
       ()=>cardIndices(s.indices||{}),
       ()=>cardIntraday(s.intraday||{},s.volume_compare||{}),
       ()=>cardBreadth(s.breadth||{}),
