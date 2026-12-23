@@ -8,7 +8,7 @@
 import base64, json, os, subprocess, sys
 sys.path.insert(0, os.path.expanduser("~/workspace/gator-cloud"))
 from gator_cloud import eastmoney as em
-from gator_cloud.sources import quotes_multi, indices_multi
+from gator_cloud.sources import quotes_multi, indices_multi, intraday, volume_compare
 from gator_cloud.private_cfg import load_watchlist
 
 SANDBOX = os.environ.get("GATOR_DAYTONA_SANDBOX", "6aea2a0e-11d0-4e33-b32f-789e7d18eed3")
@@ -42,6 +42,7 @@ def snapshot():
         "limit_down": (lambda: em.limit_pool("DT"), "eastmoney push2ex DTPool", "跌停池(沪深北含ST)"),
         "pick": (lambda: em.gainers(30), "eastmoney push2 clist", "沪深北三市涨幅榜"),
         "boards": (em.boards_cached, "eastmoney push2 clist 板块", "行业/概念板块涨幅榜"),
+        "intraday": (intraday, "腾讯 ifzq 分时", "6指数今日分钟线"),
         "da": (em.da_infosource, "DA infosource.json", "AI盘面判断/题材/风险(DA资讯)"),
         "watch_quotes": (watch_payload, "private_config", "关注票(私有配置)"),
     }
@@ -95,26 +96,40 @@ def snapshot():
                          "scope": f"{label}推算(沪深北,不含ST 5%档,连板数未知)",
                          "count": approx.get("count"), "rows": approx.get("rows") or [],
                          "approx": True, "fallback_from": sec.get("error")}
+    # 量能对比：今日累计成交额 vs 数据湖昨日同时刻
+    try:
+        hhmm = em._now()[11:16]
+        if "11:30" < hhmm < "13:00":
+            hhmm = "11:30"
+        snap["volume_compare"] = volume_compare(br.get("amount_yi"), hhmm)
+    except Exception as e:
+        snap["volume_compare"] = {"error": f"{type(e).__name__}: {e}"}
     return snap
 
 
 def push(snap, page_path=None):
-    b64 = base64.b64encode(json.dumps(snap, ensure_ascii=False).encode()).decode()
+    """分块写入（快照含分时后超命令行长度上限，Gemini P0 实锤）：b64 切 24KB 逐块 append。"""
+    helper = os.environ.get("DAYTONA_HELPER",
+        os.path.expanduser("~/workspace/custom-connectors/custom.daytona/bin/daytona_api.py"))
+    def run(cmd):
+        return subprocess.check_output(["python3", helper, "exec",
+            "https://proxy.app.daytona.io/toolbox", SANDBOX, cmd], text=True)
+    def write_file(data: bytes, dest: str):
+        b64 = base64.b64encode(data).decode()
+        run(f"rm -f {dest}.b64 {dest}.tmp")
+        for i in range(0, len(b64), 24000):
+            run(f"printf %s '{b64[i:i+24000]}' >> {dest}.b64")
+        run(f"base64 -d {dest}.b64 > {dest}.tmp && mv {dest}.tmp {dest} && rm -f {dest}.b64")
+    write_file(json.dumps(snap, ensure_ascii=False).encode(), "/root/gator_snapshot.json")
     page_src = page_path or PAGE_FILE
-    cmds = [f"echo {b64} | base64 -d > /root/gator_snapshot.json"]
     if os.path.exists(page_src):
         with open(page_src, "rb") as fh:
-            pb64 = base64.b64encode(fh.read()).decode()
-        cmds.append(f"echo {pb64} | base64 -d > /root/gator_snapshot.html")
-    cmds.append("cp /root/gator_snapshot.html /root/gator-cloud/gator_cloud/snapshot_page.html 2>/dev/null || true")
-    cmds.append("curl -s --max-time 5 http://127.0.0.1:8645/health >/dev/null || "
-                "(cd /root/gator-cloud && setsid python3 -m gator_cloud.server --port 8645 "
-                "< /dev/null > /root/gator_server.log 2>&1 & sleep 2)")
-    cmd = " && ".join(cmds) + " && wc -c /root/gator_snapshot.json /root/gator_snapshot.html"
-    helper = os.path.expanduser("~/workspace/custom-connectors/custom.daytona/bin/daytona_api.py")
-    helper = os.environ.get("DAYTONA_HELPER", helper)
-    out = subprocess.check_output(["python3", helper, "exec",
-        "https://proxy.app.daytona.io/toolbox", SANDBOX, cmd], text=True)
+            write_file(fh.read(), "/root/gator_snapshot.html")
+    out = run("cp /root/gator_snapshot.html /root/gator-cloud/gator_cloud/snapshot_page.html 2>/dev/null || true; "
+              "curl -s --max-time 5 http://127.0.0.1:8645/health >/dev/null || "
+              "(cd /root/gator-cloud && setsid python3 -m gator_cloud.server --port 8645 "
+              "< /dev/null > /root/gator_server.log 2>&1 & sleep 2); "
+              "wc -c /root/gator_snapshot.json /root/gator_snapshot.html")
     return out
 
 
