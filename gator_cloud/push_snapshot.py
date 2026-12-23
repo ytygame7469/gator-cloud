@@ -68,6 +68,24 @@ def snapshot():
                            "as_of": em._now(), "source": src, "scope": scope}
     finally:
         ex.shutdown(wait=False)  # 挂死线程不阻塞整轮，进程退出时回收
+    # 东财 clist/push2ex 断连兜底（2026-12-23 10:22 实测三卡同时 error）：
+    # 涨幅榜用同花顺 top_gainers，涨跌停池用同花顺快照推算并明示口径；
+    # 板块榜无同等免费源，保持 error 如实显示，不编数。
+    br = snap.get("breadth") or {}
+    if (snap.get("pick") or {}).get("error") and br.get("top_gainers"):
+        snap["pick"] = {"source": "同花顺 hithink 全市场快照（东财断连兜底）",
+                        "as_of": br.get("as_of"), "scope": "沪深北三市涨幅榜 TOP20",
+                        "rows": br["top_gainers"]}
+    for key, approx_key, label in (("limit_up", "limit_up_approx", "涨停"),
+                                   ("limit_down", "limit_down_approx", "跌停")):
+        sec = snap.get(key) or {}
+        approx = br.get(approx_key) or {}
+        if (sec.get("error") or sec.get("count") is None) and approx:
+            snap[key] = {"source": "同花顺 hithink 快照推算（东财池断连兜底）",
+                         "as_of": br.get("as_of"),
+                         "scope": f"{label}推算(沪深北,不含ST 5%档,连板数未知)",
+                         "count": approx.get("count"), "rows": approx.get("rows") or [],
+                         "approx": True, "fallback_from": sec.get("error")}
     return snap
 
 
