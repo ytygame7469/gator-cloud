@@ -79,6 +79,10 @@ def push(snap, page_path=None):
         with open(page_src, "rb") as fh:
             pb64 = base64.b64encode(fh.read()).decode()
         cmds.append(f"echo {pb64} | base64 -d > /root/gator_snapshot.html")
+    cmds.append("cp /root/gator_snapshot.html /root/gator-cloud/gator_cloud/snapshot_page.html 2>/dev/null || true")
+    cmds.append("curl -s --max-time 5 http://127.0.0.1:8645/health >/dev/null || "
+                "(cd /root/gator-cloud && TZ=Asia/Shanghai nohup python3 -m gator_cloud.server "
+                "--port 8645 > /root/gator_server.log 2>&1 & sleep 2)")
     cmd = " && ".join(cmds) + " && wc -c /root/gator_snapshot.json /root/gator_snapshot.html"
     helper = os.path.expanduser("~/workspace/custom-connectors/custom.daytona/bin/daytona_api.py")
     helper = os.environ.get("DAYTONA_HELPER", helper)
