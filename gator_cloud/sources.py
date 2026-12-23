@@ -181,3 +181,38 @@ def quotes_multi(codes):
     return {"source": "+".join(sorted({q["src"] for q in out.values()})) or "none",
             "as_of": em._now(), "scope": "个股实时行情多源降级",
             "tried": tried, "quotes": out, "optional": optional_sources_status()}
+
+def hithink_breadth():
+    """同花顺 hithink 全市场快照算涨跌家数（免费 Key 走 Muse 连接器 helper，密钥不入仓）。
+    一次调用全量约 5587 只、实测约 10 秒；helper 不存在/失败抛错交上层降级。"""
+    import subprocess, tempfile
+    helper = os.environ.get(
+        "HITHINK_HELPER",
+        os.path.expanduser("~/workspace/custom-connectors/custom.hithink-finance/bin/client.py"))
+    if not os.path.exists(helper):
+        raise RuntimeError("hithink helper not found")
+    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
+        json.dump({"limit": 6000, "offset": 0}, f)
+        args_file = f.name
+    try:
+        out = subprocess.check_output(
+            ["python3", helper, "--service", "a-share", "call-tool",
+             "--name", "get_a_share_prices_snapshot", "--arguments-file", args_file],
+            text=True, timeout=30)
+    finally:
+        try: os.remove(args_file)
+        except Exception: pass
+    doc = json.loads(out)
+    inner = json.loads(doc["content"][0]["text"])
+    if inner.get("code") != 0:
+        raise RuntimeError(f"hithink code={inner.get('code')} {inner.get('message')}")
+    items = (inner.get("data") or {}).get("item") or []
+    if len(items) < 5000:
+        raise RuntimeError(f"hithink breadth incomplete: {len(items)} items")
+    up = sum(1 for x in items if (x.get("price_change_ratio_pct") or 0) > 0)
+    dn = sum(1 for x in items if (x.get("price_change_ratio_pct") or 0) < 0)
+    return {"source": "同花顺 hithink 全市场快照", "as_of": em._now(),
+            "scope": "沪深北三市含ST（同花顺全A口径）", "total": len(items),
+            "partial": False, "up": up, "down": dn, "flat": len(items) - up - dn,
+            "amount_yi": round(sum(x.get("turnover") or 0 for x in items) / 1e8, 2),
+            "stale": False}
