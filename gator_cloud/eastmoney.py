@@ -222,13 +222,14 @@ def gainers(n=30):
 def limit_pool(kind="ZT", date=None):
     date = date or datetime.now(CST).strftime("%Y%m%d")
     scope = "涨停池(沪深北含ST)" if kind == "ZT" else "跌停池(沪深北含ST)"
+    sort = "fbt:asc" if kind == "ZT" else "lbt:asc"  # DT池用fbt排序会返回空pool(tc有数)
     path = (f"/getTopic{kind}Pool?ut=7eea3edcaed734bea9cbfc24409ed989&dpt=wz.ztzt"
-            f"&Pageindex=0&pagesize=10000&sort=fbt:asc&date={date}")
+            f"&Pageindex=0&pagesize=10000&sort={sort}&date={date}")
     try:
         d = _get(path, host="push2ex.eastmoney.com", attempts=2, base_sleep=0.5)
         pool = ((d.get("data") or {}).get("pool")) or []
         return {"source":f"eastmoney push2ex {kind}Pool","as_of":_now(),"scope":scope,"date":date,
-                "count":len(pool),"rows":[{"code":r.get("c"),"name":r.get("n"),
+                "count":(d.get("data") or {}).get("tc", len(pool)),"rows":[{"code":r.get("c"),"name":r.get("n"),
                 "pct":round((r.get("zdp") or 0),2),"boards":r.get("lbc")} for r in pool[:100]]}
     except Exception as e:
         return {"source":f"eastmoney push2ex {kind}Pool","as_of":_now(),"scope":scope,"date":date,
