@@ -96,6 +96,28 @@ def snapshot():
                          "scope": f"{label}推算(沪深北,不含ST 5%档,连板数未知)",
                          "count": approx.get("count"), "rows": approx.get("rows") or [],
                          "approx": True, "fallback_from": sec.get("error")}
+    # 决策层：复用罗盘V9复刻页 data.json 的 hero+cockpit（已验收），不重复造轮子
+    try:
+        rp = os.path.expanduser("~/workspace/compass-v9-replica/data.json")
+        rd = json.load(open(rp, encoding="utf-8"))
+        hero, cock = rd.get("hero") or {}, rd.get("cockpit") or {}
+        snap["decision"] = {
+            "source": "罗盘V9复刻 data.json hero+cockpit",
+            "as_of": (hero.get("meta") or {}).get("as_of") or rd.get("generated_at"),
+            "scope": "决策驾驶舱(五证唯一触发/硬锁覆盖/过门≠可下单)",
+            "hero": {k: hero.get(k) for k in ("verdict","l1_state","l1_band","l2_state","l3_state",
+                     "allowed_new_buy","max_equity","one_line","money_core","mainline_verdict",
+                     "capsules","evidences","xixue_line")},
+            "cockpit": {k: cock.get(k) for k in ("mainline_top3","candidates","candidates_gated",
+                        "candidates_watch","candidates_removed","discipline","candidates_as_of",
+                        "candidates_date","candidates_is_today")},
+            "sediment_top": ((cock.get("sediment") or {}).get("top_true") or [])[:6],
+            "sediment_caliber": (cock.get("sediment") or {}).get("caliber"),
+            "sediment_as_of": (cock.get("sediment") or {}).get("as_of"),
+        }
+    except Exception as e:
+        snap["decision"] = {"error": f"决策层读取失败: {type(e).__name__}: {e}",
+                            "as_of": em._now(), "source": "罗盘V9复刻 data.json", "scope": "决策驾驶舱"}
     # 量能对比：今日累计成交额 vs 数据湖昨日同时刻
     try:
         hhmm = em._now()[11:16]
