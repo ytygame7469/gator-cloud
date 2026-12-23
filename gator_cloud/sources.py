@@ -220,12 +220,32 @@ def hithink_breadth():
     top_amt = sorted(items, key=lambda x: x.get("turnover") or 0, reverse=True)[:20]
     top_gain = sorted(items, key=lambda x: x.get("price_change_ratio_pct") or 0,
                       reverse=True)[:20]
+    # 东财涨跌停池断连时的推算兜底：按板块涨跌幅限制筛接近涨/跌停者。
+    # 这是推算口径（无连板数、ST 5% 需名称确认），页面须标注，不得冒充东财池。
+    def _limit_pct(code):
+        code = str(code or "")
+        if code.startswith(("688", "689", "300", "301")):
+            return 20.0
+        if code.startswith(("920", "4", "8")):
+            return 30.0
+        return 10.0
+    cand_up = [x for x in items
+               if _limit_pct(x.get("ticker")) - 0.35
+               <= (x.get("price_change_ratio_pct") or 0)
+               <= _limit_pct(x.get("ticker")) + 0.6]
+    cand_dn = [x for x in items
+               if -_limit_pct(x.get("ticker")) - 0.6
+               <= (x.get("price_change_ratio_pct") or 0)
+               <= -_limit_pct(x.get("ticker")) + 0.35]
+    cand_up.sort(key=lambda x: x.get("turnover") or 0, reverse=True)
+    cand_dn.sort(key=lambda x: x.get("turnover") or 0, reverse=True)
     names = {}
     try:
-        codes = [x["ticker"] for x in top_amt + top_gain]
-        names = {c: q.get("name") for c, q in em.quotes(codes).items()}
+        codes = [x["ticker"] for x in top_amt + top_gain + cand_up[:100] + cand_dn[:100]]
+        names = {c: q.get("name") for c, q in em.quotes(sorted(set(codes))).items()}
     except Exception:
         pass
+    # 主板 ST 为 5% 限制、无名称批量确认，推算口径不含 ST 5% 档，页面标注说明
     def row(x):
         return {"code": x.get("ticker"), "name": names.get(x.get("ticker")) or x.get("ticker"),
                 "price": x.get("last_price"),
@@ -238,4 +258,8 @@ def hithink_breadth():
             "distribution": dist,
             "top_amount": [row(x) for x in top_amt],
             "top_gainers": [row(x) for x in top_gain],
+            "limit_up_approx": {"count": len(cand_up),
+                                "rows": [{**row(x), "boards": None} for x in cand_up[:100]]},
+            "limit_down_approx": {"count": len(cand_dn),
+                                  "rows": [{**row(x), "boards": None} for x in cand_dn[:100]]},
             "stale": False}
