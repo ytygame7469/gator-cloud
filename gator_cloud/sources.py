@@ -32,7 +32,7 @@ def sina_quotes(codes):
 def tencent_quotes(codes):
     lst = ",".join(_prefix(c) for c in codes)
     req = urllib.request.Request(f"https://qt.gtimg.cn/q={lst}",
-        headers={"User-Agent": "Mozilla/5.0"})
+        headers={"User-Agent": "Mozilla/5.0", "Referer": "https://gu.qq.com/"})
     with urllib.request.urlopen(req, timeout=10) as r:
         text = r.read().decode("gbk", errors="ignore")
     out = {}
@@ -311,3 +311,57 @@ def indices_multi():
             raise RuntimeError(f"sina indices empty (eastmoney: {e})")
         return {"source": "sina hq（东财断连兜底）", "as_of": em._now(),
                 "scope": "六指数", "indices": out}
+
+def intraday():
+    """6指数今日分时（腾讯 ifzq，云端实测通；东财 trends2 云端断连）。"""
+    from concurrent.futures import ThreadPoolExecutor
+    lst = [("sh000001","上证指数"),("sz399001","深证成指"),("sz399006","创业板指"),
+           ("sh000688","科创50"),("sh000300","沪深300"),("sz399852","中证1000")]
+    def one(item):
+        code, name = item
+        req = urllib.request.Request(
+            f"https://web.ifzq.gtimg.cn/appstock/app/day/query?code={code}",
+            headers={"User-Agent": "Mozilla/5.0", "Referer": "https://gu.qq.com/"})
+        with urllib.request.urlopen(req, timeout=8) as r:
+            d = json.loads(r.read().decode("utf-8", "ignore"))
+        node = d["data"][code]["data"]
+        rows = node["data"] if isinstance(node, dict) else node[0]["data"]
+        pts = []
+        for row in rows:
+            f = row.split()
+            if len(f) >= 4:
+                pts.append({"t": f"{f[0][:2]}:{f[0][2:]}", "price": float(f[1]),
+                            "cum_amount_yi": round(float(f[3]) / 1e8, 1)})
+        return {"code": code[2:], "name": name, "points": pts}
+    series, errors = {}, {}
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        for item, fut in zip(lst, [ex.submit(one, i) for i in lst]):
+            try:
+                s = fut.result(timeout=12); series[s["code"]] = s
+            except Exception as e:
+                errors[item[0]] = f"{type(e).__name__}: {e}"
+    if not series:
+        raise RuntimeError(f"tencent intraday all failed: {errors}")
+    return {"source": "腾讯 ifzq 分时", "as_of": em._now(),
+            "scope": "6指数今日分钟线(价+累计成交额)", "series": series, "errors": errors}
+
+def volume_compare(today_amount_yi, hhmm):
+    """今日累计成交额 vs 数据湖昨日同时刻累计（曲线缓存由湖分钟线预计算）。"""
+    import os as _os
+    p = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "data", "yesterday_amount_curve.json")
+    try:
+        cache = json.load(open(p, encoding="utf-8"))
+    except Exception as e:
+        return {"error": f"昨日量能曲线缺失: {e}"}
+    curve = cache.get("curve") or {}
+    keys = [k for k in sorted(curve) if k <= hhmm]
+    if not keys or not today_amount_yi:
+        return {"error": "量能对比数据不足", "yesterday_date": cache.get("date")}
+    y = curve[keys[-1]]
+    ratio = today_amount_yi / y if y else None
+    verdict = "缩量" if ratio < 0.95 else ("放量" if ratio > 1.05 else "量能持平")
+    return {"today_amount_yi": round(today_amount_yi, 1), "yesterday_amount_yi": y,
+            "yesterday_date": cache.get("date"), "at": keys[-1],
+            "ratio": round(ratio, 3), "pct_change": round((ratio - 1) * 100, 1),
+            "verdict": verdict,
+            "scope": "今日同花顺全A累计 vs 昨日数据湖分钟线5213只累计，口径略差仅作量能方向"}
