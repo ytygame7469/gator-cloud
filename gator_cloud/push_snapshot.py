@@ -45,10 +45,28 @@ def snapshot():
         "watch_quotes": (watch_payload, "private_config", "关注票(私有配置)"),
     }
     snap = {"generated_at": em._now(), "edition": "gator-cloud"}
-    with ThreadPoolExecutor(max_workers=4) as ex:
+    # 分段超时：任一源挂死不能拖垮整轮（2026-12-23 09:37 两轮超时教训）
+    limits = {"breadth": 80}
+    ex = ThreadPoolExecutor(max_workers=4)
+    try:
         futs = {k: ex.submit(safe, fn, src, scope) for k, (fn, src, scope) in jobs.items()}
-        for k in jobs:
-            snap[k] = futs[k].result()
+        for k, (fn, src, scope) in jobs.items():
+            try:
+                snap[k] = futs[k].result(timeout=limits.get(k, 30))
+            except Exception as e:
+                print(f"section {k} timeout/error: {type(e).__name__}", flush=True)
+                if k == "breadth":
+                    cached = em._cache_read()
+                    if cached:
+                        data = dict(cached.get("data") or {})
+                        data.update({"stale": True, "stale_reason": "breadth section timeout, cache used",
+                                     "stale_since": em._now()})
+                        snap[k] = data
+                        continue
+                snap[k] = {"error": f"section timeout: {type(e).__name__}",
+                           "as_of": em._now(), "source": src, "scope": scope}
+    finally:
+        ex.shutdown(wait=False)  # 挂死线程不阻塞整轮，进程退出时回收
     return snap
 
 
@@ -75,4 +93,5 @@ if __name__ == "__main__":
     print("breadth", br.get("total"), br.get("up"), br.get("down"), br.get("flat"),
           "stale=", br.get("stale"), br.get("error"))
     wq = s["watch_quotes"]
-    print("watch_quotes", wq.get("configured"), wq.get("status"), len(wq.get("quotes") or {}))
+    print("watch_quotes", wq.get("configured"), wq.get("status"), len(wq.get("quotes") or {}), flush=True)
+    os._exit(0)  # 分段超时后可能有挂死线程，不等它们拖住进程
