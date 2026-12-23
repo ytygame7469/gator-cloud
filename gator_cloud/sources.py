@@ -211,8 +211,31 @@ def hithink_breadth():
         raise RuntimeError(f"hithink breadth incomplete: {len(items)} items")
     up = sum(1 for x in items if (x.get("price_change_ratio_pct") or 0) > 0)
     dn = sum(1 for x in items if (x.get("price_change_ratio_pct") or 0) < 0)
+    buckets = [("<-7%", -1e9, -7), ("-7~-5%", -7, -5), ("-5~-3%", -5, -3),
+               ("-3~-1%", -3, -1), ("-1~0%", -1, 0), ("0~1%", 0, 1),
+               ("1~3%", 1, 3), ("3~5%", 3, 5), ("5~7%", 5, 7), (">7%", 7, 1e9)]
+    dist = [{"label": lab, "count": sum(1 for x in items
+             if lo <= (x.get("price_change_ratio_pct") or 0) < hi)}
+            for lab, lo, hi in buckets]
+    top_amt = sorted(items, key=lambda x: x.get("turnover") or 0, reverse=True)[:20]
+    top_gain = sorted(items, key=lambda x: x.get("price_change_ratio_pct") or 0,
+                      reverse=True)[:20]
+    names = {}
+    try:
+        codes = [x["ticker"] for x in top_amt + top_gain]
+        names = {c: q.get("name") for c, q in em.quotes(codes).items()}
+    except Exception:
+        pass
+    def row(x):
+        return {"code": x.get("ticker"), "name": names.get(x.get("ticker")) or x.get("ticker"),
+                "price": x.get("last_price"),
+                "pct": round(x.get("price_change_ratio_pct") or 0, 2),
+                "amount_yi": round((x.get("turnover") or 0) / 1e8, 2)}
     return {"source": "同花顺 hithink 全市场快照", "as_of": em._now(),
             "scope": "沪深北三市含ST（同花顺全A口径）", "total": len(items),
             "partial": False, "up": up, "down": dn, "flat": len(items) - up - dn,
             "amount_yi": round(sum(x.get("turnover") or 0 for x in items) / 1e8, 2),
+            "distribution": dist,
+            "top_amount": [row(x) for x in top_amt],
+            "top_gainers": [row(x) for x in top_gain],
             "stale": False}
