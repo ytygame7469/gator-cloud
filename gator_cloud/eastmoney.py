@@ -261,5 +261,25 @@ def boards(n=15):
                      "up": r.get("f104"), "down": r.get("f105"),
                      "leader": r.get("f128"), "leader_pct": r.get("f136")}
                     for r in (d.get("data") or {}).get("diff") or []]
-    return {"source": "eastmoney push2 clist 板块", "as_of": _now(),
-            "scope": "行业/概念板块涨幅榜", **out}
+    result = {"source": "eastmoney push2 clist 板块", "as_of": _now(),
+              "scope": "行业/概念板块涨幅榜", **out}
+    try:
+        cp = _cache_path().parent / "boards_cache.json"
+        cp.parent.mkdir(parents=True, exist_ok=True)
+        cp.write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
+    except Exception:
+        pass
+    return result
+
+def boards_cached():
+    """板块榜：东财断连时用上一份好数据并明示 stale，不空白不编数。"""
+    try:
+        return boards()
+    except Exception as e:
+        cp = _cache_path().parent / "boards_cache.json"
+        if cp.exists():
+            cached = json.loads(cp.read_text(encoding="utf-8"))
+            cached["stale"] = True
+            cached["stale_reason"] = f"{type(e).__name__}: {e}"
+            return cached
+        raise
