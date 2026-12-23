@@ -80,6 +80,15 @@ def snapshot():
                                    ("limit_down", "limit_down_approx", "跌停")):
         sec = snap.get(key) or {}
         approx = br.get(approx_key) or {}
+        if approx and not sec.get("error") and (approx.get("count") or 0) > (sec.get("count") or 0):
+            # 东财池不含 ST，推算含 ST 档：补齐差额并标注口径
+            have = {r.get("code") for r in sec.get("rows") or []}
+            extra = [r for r in approx.get("rows") or [] if r.get("code") not in have]
+            if extra:
+                sec = dict(sec, count=(sec.get("count") or 0) + len(extra),
+                           rows=(sec.get("rows") or []) + extra,
+                           scope=(sec.get("scope") or "") + "+ST推算补充(同花顺)")
+                snap[key] = sec
         if (sec.get("error") or sec.get("count") is None) and approx:
             snap[key] = {"source": "同花顺 hithink 快照推算（东财池断连兜底）",
                          "as_of": br.get("as_of"),
