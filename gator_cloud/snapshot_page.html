@@ -72,7 +72,7 @@ tbody tr:last-child td{border-bottom:none}
 tbody tr:hover{background:rgba(148,163,184,.06)}
 .r{text-align:right}.code{color:var(--mut);font-size:11.5px}
 .up{color:var(--up)}.dn{color:var(--dn)}.mut{color:var(--mut)}
-.boards-split{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.card.stale-warn{border-color:#b45309}.card.stale-lock{border-color:#dc2626;opacity:.75}.boards-split{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .sub-title{font-size:12px;font-weight:700;color:#cbd5e1;margin-bottom:5px;display:flex;justify-content:space-between}
 .da-head{background:var(--panel2);border:1px solid var(--line-soft);border-radius:var(--radius-sm);padding:9px 11px}
 .da-headline{font-size:14px;font-weight:700;color:#f8fafc;margin:4px 0 6px}
@@ -94,7 +94,7 @@ tbody tr:hover{background:rgba(148,163,184,.06)}
 .notice.err{border-color:var(--err);background:var(--err-bg);color:#fecaca}
 .empty{color:var(--mut);font-size:12.5px;padding:10px 2px}
 @media(max-width:1180px){.col-8,.col-6,.col-4{grid-column:span 12}.idx-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media(max-width:680px){.wrap{padding:8px 10px 24px}.topbar{padding:9px 10px}h1{font-size:15.5px}.idx-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.idx-px{font-size:16px}.kpi-row{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.kpi-val{font-size:17px}.boards-split{grid-template-columns:1fr}.dist-row{grid-template-columns:56px 1fr 68px;gap:6px;font-size:11px}table{font-size:12px}thead th,tbody td{padding:5px 6px}}
+@media(max-width:680px){.wrap{padding:8px 10px 24px}.topbar{padding:9px 10px}h1{font-size:15.5px}.idx-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.idx-px{font-size:16px}.kpi-row{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.kpi-val{font-size:17px}.card.stale-warn{border-color:#b45309}.card.stale-lock{border-color:#dc2626;opacity:.75}.boards-split{grid-template-columns:1fr}.dist-row{grid-template-columns:56px 1fr 68px;gap:6px;font-size:11px}table{font-size:12px}thead th,tbody td{padding:5px 6px}}
 </style>
 </head>
 <body>
@@ -141,6 +141,34 @@ tbody tr:hover{background:rgba(148,163,184,.06)}
     return `<section class="card col-12 ${s.error&&!rows.length?'err':''}"><div class="card-head"><h2 class="card-title">六指数全景</h2><span class="pill">${esc(s.scope||'六指数')}</span></div>${metaBar(s)}${body}</section>`;
   }
 
+
+  function cardIntraday(s,vc){
+    const series=s.series||{};let body='';
+    const picks=[['000001','#f87171','上证'],['399006','#38bdf8','创业板'],['000688','#facc15','科创50']];
+    const lines=picks.filter(([c])=>series[c]&&series[c].points&&series[c].points.length>1);
+    if(s.error&&!lines.length)body=errBlock(s);
+    else if(!lines.length)body='<div class="empty">暂无分时数据</div>';
+    else{
+      const W=720,H=180,P=8;let lo=1e9,hi=-1e9;
+      const norm=lines.map(([c,color,label])=>{const pts=series[c].points;const base=pts[0].price;
+        const vals=pts.map(x=>(x.price/base-1)*100);vals.forEach(v=>{lo=Math.min(lo,v);hi=Math.max(hi,v);});
+        return {c,color,label,pts,vals};});
+      if(hi-lo<0.2){hi+=0.1;lo-=0.1;}
+      const X=i=>P+i/(Math.max(...norm.map(n=>n.vals.length))-1)*(W-2*P);
+      const Y=v=>H-P-(v-lo)/(hi-lo)*(H-2*P);
+      const zero=(lo<0&&hi>0)?`<line x1="${P}" x2="${W-P}" y1="${Y(0)}" y2="${Y(0)}" stroke="#475569" stroke-dasharray="4 4"/>`:'';
+      body=`<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block">${zero}`+
+        norm.map(n=>`<polyline fill="none" stroke="${n.color}" stroke-width="2" points="${n.vals.map((v,i)=>X(i).toFixed(1)+','+Y(v).toFixed(1)).join(' ')}"/>`).join('')+'</svg>';
+      body+='<div style="display:flex;gap:14px;flex-wrap:wrap;font-size:12px">'+norm.map(n=>{
+        const last=n.pts[n.pts.length-1];const v=n.vals[n.vals.length-1];
+        return `<span><i style="display:inline-block;width:14px;height:3px;background:${n.color};vertical-align:middle"></i> ${n.label} <span class="num">${num(last.price)}</span> <span class="num ${clsPct(v)}">${fmtPct(v)}</span> <span class="mut">自09:30</span></span>`;}).join('')+'</div>';
+      const t0=lines[0]&&series[lines[0][0]].points[0].t, t1=lines[0]&&series[lines[0][0]].points[series[lines[0][0]].points.length-1].t;
+      body+=`<div class="mut mono" style="font-size:11px">${esc(t0||'')} — ${esc(t1||'')} · 每分钟</div>`;
+    }
+    if(vc&&!vc.error)body+=`<div class="notice" style="margin-top:8px">量能：今日累计 <strong class="num">${num(vc.today_amount_yi,0)}亿</strong> vs 昨日同时刻(${esc(vc.at)}) <strong class="num">${num(vc.yesterday_amount_yi,0)}亿</strong>，<strong class="${vc.pct_change<0?'dn':'up'}">${esc(vc.verdict)} ${fmtPct(vc.pct_change)}</strong> <span class="mut">${esc(vc.scope||'')}</span></div>`;
+    else if(vc&&vc.error)body+=`<div class="notice err" style="margin-top:8px">量能对比不可用：${esc(vc.error)}</div>`;
+    return `<section class="card col-12"><div class="card-head"><h2 class="card-title">分时走势与量能</h2><span class="pill">${esc(s.scope||'分时')}</span></div>${metaBar(s)}${body}</section>`;
+  }
   function cardBreadth(s){
     const isErr=Boolean(s.error&&s.total==null);const pills=[];
     if(s.stale)pills.push('<span class="pill warn">缓存 stale</span>');
@@ -211,7 +239,11 @@ tbody tr:hover{background:rgba(148,163,184,.06)}
       };
       body=`<div class="boards-split">${side('行业板块',s.industry)}${side('概念板块',s.concept)}</div>`;
     }
-    return `<section class="card col-6 ${s.error?'err':''}"><div class="card-head"><h2 class="card-title">行业 / 概念板块榜</h2><span class="pill">板块联动</span></div>${metaBar(s)}${body}</section>`;
+    const age=s.as_of?((Date.now()-parseCST(s.as_of).getTime())/60000):null;
+    const staleCls=age==null?'':(age>15?'stale-lock':(age>6?'stale-warn':''));
+    const stalePill=age==null?'':(age>15?`<span class="pill err">过期${age.toFixed(0)}分钟·L3锁定</span>`:(age>6?`<span class="pill warn">滞后${age.toFixed(0)}分钟</span>`:''));
+    if(age!=null&&age>15)body=`<div class="notice err">板块数据已过期 ${age.toFixed(0)} 分钟（as_of ${esc(s.as_of)}），仅供参考，L3 主线判断锁定。</div>`+body;
+    return `<section class="card col-6 ${s.error?'err':''} ${staleCls}"><div class="card-head"><h2 class="card-title">行业 / 概念板块榜</h2>${stalePill}<span class="pill">板块联动</span></div>${metaBar(s)}${body}</section>`;
   }
 
   function cardDA(s){
@@ -279,6 +311,7 @@ tbody tr:hover{background:rgba(148,163,184,.06)}
     document.getElementById('editionTag').textContent=s.edition||'gator-cloud';
     const sections=[
       ()=>cardIndices(s.indices||{}),
+      ()=>cardIntraday(s.intraday||{},s.volume_compare||{}),
       ()=>cardBreadth(s.breadth||{}),
       ()=>cardPool('涨停池','ZT',s.limit_up||{}),
       ()=>cardPool('跌停池','DT',s.limit_down||{}),
