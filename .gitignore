@@ -81,3 +81,6 @@ gator_v2/data/auction_trace/
 *.db-shm
 *.db-wal
 data/
+
+# 纯云端版运行时缓存（家数缓存等，不入仓）
+gator_cloud/data/

@@ -54,6 +54,97 @@ def optional_sources_status():
             "wind": "configured" if os.environ.get("WIND_API_KEY") else "no_key_env",
             "note": "同花顺/Wind 填环境变量后接入交叉验证，未配置不冒充已接入"}
 
+
+def sina_breadth(max_pages=80, workers=4, batch=16):
+    """新浪全市场涨跌家数兜底（node=hs_a，沪深北含ST；amount 单位元→亿元）。
+
+    完整性闸门：必须翻到自然末页（某页 <100 条/空）且总数合理，否则抛错不冒充截面。
+    任一分页失败（重试后）同样判本次失败，交由上层用缓存/报错。
+    """
+    import time as _time
+    from concurrent.futures import ThreadPoolExecutor
+
+    def expected_count():
+        url = ("https://vip.stock.finance.sina.com.cn/quotes_service/api/json_v2.php/"
+               "Market_Center.getHQNodeStockCount?node=hs_a")
+        for rnd in range(3):
+            try:
+                req = urllib.request.Request(url, headers={
+                    "User-Agent": "Mozilla/5.0", "Referer": "https://finance.sina.com.cn"})
+                with urllib.request.urlopen(req, timeout=10) as r:
+                    return int(r.read().decode("gbk", errors="ignore").strip().strip('"'))
+            except Exception:
+                if rnd < 2:
+                    _time.sleep(0.4 * (2 ** rnd))
+        return None
+
+    def fetch(page):
+        # 按 symbol 升序翻页：盘中涨跌幅排序会随行情跳动导致跨页漂移，symbol 静态稳定
+        url = ("https://vip.stock.finance.sina.com.cn/quotes_service/api/json_v2.php/"
+               "Market_Center.getHQNodeData?page=%d&num=100&sort=symbol"
+               "&asc=1&node=hs_a&symbol=&_s_r_a=init" % page)
+        last = None
+        for rnd in range(3):
+            try:
+                req = urllib.request.Request(url, headers={
+                    "User-Agent": "Mozilla/5.0", "Referer": "https://finance.sina.com.cn"})
+                with urllib.request.urlopen(req, timeout=15) as r:
+                    txt = r.read().decode("gbk", errors="ignore")
+                return json.loads(txt) if txt.strip() else []
+            except Exception as e:
+                last = e
+                if rnd < 2:
+                    _time.sleep(0.5 * (2 ** rnd))
+        raise RuntimeError(f"sina page {page} failed: {type(last).__name__}")
+
+    seen, rows, ended, page = set(), [], False, 1
+    while page <= max_pages and not ended:
+        pages = list(range(page, min(page + batch, max_pages + 1)))
+        with ThreadPoolExecutor(max_workers=workers) as ex:
+            results = list(ex.map(fetch, pages))
+        for p, items in zip(pages, results):
+            if not items:
+                ended = True
+                break
+            for it in items:
+                sym = str(it.get("symbol") or it.get("code") or "").strip().lower()
+                if not sym or sym in seen:
+                    continue
+                seen.add(sym)
+                rows.append(it)
+            if len(items) < 100:
+                ended = True
+                break
+        page += batch
+    exp = expected_count()
+    min_rows = max(5000, (exp or 0) - 20) if exp else 5000
+    if not ended:
+        raise RuntimeError(f"sina breadth incomplete: no natural end within {max_pages} pages (rows={len(rows)}, expected={exp})")
+    if len(rows) < min_rows:
+        raise RuntimeError(f"sina breadth incomplete: only {len(rows)} rows (expected={exp}, min={min_rows})")
+
+    up = dn = flat = 0
+    amt = 0.0
+    for it in rows:
+        try:
+            pct = float(it.get("changepercent") or 0)
+        except (TypeError, ValueError):
+            pct = 0.0
+        if pct > 0:
+            up += 1
+        elif pct < 0:
+            dn += 1
+        else:
+            flat += 1
+        try:
+            amt += float(it.get("amount") or 0)
+        except (TypeError, ValueError):
+            pass
+    return {"source": "sina Market_Center hs_a", "as_of": em._now(),
+            "scope": "沪深北三市含ST（新浪hs_a口径）", "total": len(rows), "partial": False,
+            "up": up, "down": dn, "flat": flat, "amount_yi": round(amt / 1e8, 2),
+            "pages": (len(rows) + 99) // 100, "stale": False}
+
 def quotes_multi(codes):
     """东财主源，缺票/断源自动降级新浪→腾讯；双源核对标存疑。"""
     codes = [str(c)[-6:] for c in codes if c]

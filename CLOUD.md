@@ -8,8 +8,22 @@
 python3 -m gator_cloud.server --port 8645
 ```
 页面：`/` 盘面（六指数/涨跌家数沪深北三市含ST/涨跌停池/DA判断）、
+`/snapshot` 实时快照页（读 `gator_snapshot.json`，每 60 秒自动重拉；显示快照
+generated_at 与年龄，超过 6 分钟红色警告「快照已过期」，分段错误只影响对应卡片）、
 `/auction` 竞价留痕（工作日 09:15–09:25 自动抓帧）、`/position` 持仓跟踪、
 `/pick` 机会池、`/account` 模拟账户（A/B/C 三账户，纪律硬拦截）。
+
+## 涨跌家数容错
+- 东财 push2 clist 分页逐页重试 + 指数退避 + 降频（2 并发）；只认完整结果。
+- 成功结果原子写入 `gator_cloud/data/breadth_cache.json`（`gator_cloud/data/` 已进 `.gitignore`）。
+- 东财断连 → 新浪 `hs_a` 全市场翻页兜底（完整性闸门：翻到自然末页且家数达到预期）。
+- 双源均断 → 返回上一份好数据，标注 `stale=true` 并保留原始 `as_of`；页面明示
+  「家数数据截至 HH:MM，源断连用缓存」，不空白、不拿旧数冒充实时、不编数。
+
+## 关注票（只读私有配置）
+- 来源：环境变量 `GATOR_PRIVATE_WATCH` 指向的 JSON，或 `~/.gator_private/watchlist.json`
+  （JSON 数组或 `{"watchlist":[...]}`）；未配置时返回空并标注 `no_private_config`。
+- 公开仓/公开页面不写死示例代码，不出现真实持仓、股数、成本。
 
 ## 红线
 - 持仓明细只走私有配置（`GATOR_PRIVATE_POS` 或 `~/.gator_private/`），不入仓、不回显股数成本。

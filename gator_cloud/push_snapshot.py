@@ -1,30 +1,78 @@
 # -*- coding: utf-8 -*-
 """Muse 云端生成快照 → 推 Daytona DA 同机沙箱静态服务（Daytona 出站抓不了东财，
-与 DA infosource 同架构：云端抓数加工，Daytona 只出页面）。"""
+与 DA infosource 同架构：云端抓数加工，Daytona 只出页面）。
+
+关注票只从私有配置读取（GATOR_PRIVATE_WATCH 或 ~/.gator_private/watchlist.json），
+未配置返回空并标注 no_private_config；公开仓不写死任何示例/真实代码。
+"""
 import base64, json, os, subprocess, sys
 sys.path.insert(0, os.path.expanduser("~/workspace/gator-cloud"))
 from gator_cloud import eastmoney as em
 from gator_cloud.sources import quotes_multi
+from gator_cloud.private_cfg import load_watchlist
+
 SANDBOX = "6aea2a0e-11d0-4e33-b32f-789e7d18eed3"
+PAGE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "snapshot_page.html")
+
+
+def watch_payload():
+    codes, meta = load_watchlist()
+    if not codes:
+        return {"source": "private_config", "as_of": em._now(), "scope": "关注票(私有配置)",
+                "configured": False, "status": meta.get("status", "no_private_config"),
+                "quotes": {}, "note": "no_private_config",
+                "hint": "在 ~/.gator_private/watchlist.json 或 GATOR_PRIVATE_WATCH 配置关注票"}
+    res = quotes_multi(codes)
+    res.update({"configured": True, "status": "ok", "scope": "关注票(私有配置)"})
+    return res
+
+
 def snapshot():
-    def safe(fn):
-        try: return fn()
-        except Exception as e: return {"error": f"{type(e).__name__}: {e}", "as_of": em._now()}
-    snap = {"generated_at": em._now(), "edition": "gator-cloud",
-            "indices": safe(em.indices), "breadth": safe(em.breadth),
-            "limit_up": safe(lambda: em.limit_pool("ZT")),
-            "limit_down": safe(lambda: em.limit_pool("DT")),
-            "pick": safe(lambda: em.gainers(30)), "da": safe(em.da_infosource),
-            "watch_quotes": safe(lambda: quotes_multi(["600519", "300750", "601127"]))}
+    def safe(fn, source, scope):
+        try:
+            return fn()
+        except Exception as e:
+            return {"error": f"{type(e).__name__}: {e}", "as_of": em._now(),
+                    "source": source, "scope": scope}
+    from concurrent.futures import ThreadPoolExecutor
+    jobs = {
+        "indices": (em.indices, "eastmoney push2 ulist", "六指数"),
+        "breadth": (em.breadth, "eastmoney push2 clist", "沪深北三市含ST"),
+        "limit_up": (lambda: em.limit_pool("ZT"), "eastmoney push2ex ZTPool", "涨停池(沪深北含ST)"),
+        "limit_down": (lambda: em.limit_pool("DT"), "eastmoney push2ex DTPool", "跌停池(沪深北含ST)"),
+        "pick": (lambda: em.gainers(30), "eastmoney push2 clist", "沪深北三市涨幅榜"),
+        "da": (em.da_infosource, "DA infosource.json", "AI盘面判断/题材/风险(DA资讯)"),
+        "watch_quotes": (watch_payload, "private_config", "关注票(私有配置)"),
+    }
+    snap = {"generated_at": em._now(), "edition": "gator-cloud"}
+    with ThreadPoolExecutor(max_workers=4) as ex:
+        futs = {k: ex.submit(safe, fn, src, scope) for k, (fn, src, scope) in jobs.items()}
+        for k in jobs:
+            snap[k] = futs[k].result()
     return snap
-def push(snap):
+
+
+def push(snap, page_path=None):
     b64 = base64.b64encode(json.dumps(snap, ensure_ascii=False).encode()).decode()
-    cmd = f"echo {b64} | base64 -d > /root/gator_snapshot.json && wc -c /root/gator_snapshot.json"
+    page_src = page_path or PAGE_FILE
+    cmds = [f"echo {b64} | base64 -d > /root/gator_snapshot.json"]
+    if os.path.exists(page_src):
+        with open(page_src, "rb") as fh:
+            pb64 = base64.b64encode(fh.read()).decode()
+        cmds.append(f"echo {pb64} | base64 -d > /root/gator_snapshot.html")
+    cmd = " && ".join(cmds) + " && wc -c /root/gator_snapshot.json /root/gator_snapshot.html"
     helper = os.path.expanduser("~/workspace/custom-connectors/custom.daytona/bin/daytona_api.py")
+    helper = os.environ.get("DAYTONA_HELPER", helper)
     out = subprocess.check_output(["python3", helper, "exec",
         "https://proxy.app.daytona.io/toolbox", SANDBOX, cmd], text=True)
     return out
+
+
 if __name__ == "__main__":
     s = snapshot(); print(push(s)[:300])
-    print("indices", [(i["name"], i["price"]) for i in s["indices"]["indices"]])
-    print("breadth", s["breadth"].get("total"), s["breadth"].get("up"), s["breadth"].get("down"), s["breadth"].get("error"))
+    print("indices", [(i["name"], i["price"]) for i in s["indices"].get("indices", [])])
+    br = s["breadth"]
+    print("breadth", br.get("total"), br.get("up"), br.get("down"), br.get("flat"),
+          "stale=", br.get("stale"), br.get("error"))
+    wq = s["watch_quotes"]
+    print("watch_quotes", wq.get("configured"), wq.get("status"), len(wq.get("quotes") or {}))
