@@ -47,15 +47,18 @@ def breadth():
     total, rows = page(1)
     pages = (total + 99)//100
     if pages > 1:
-        with ThreadPoolExecutor(max_workers=8) as ex:
-            for _, r in ex.map(page, range(2, pages+1)):
-                rows += r
+        with ThreadPoolExecutor(max_workers=4) as ex:
+            for fut in [ex.submit(page, pn) for pn in range(2, pages+1)]:
+                try:
+                    rows += fut.result()[1]
+                except Exception:
+                    pass  # 缺页如实反映在 total<5939，口径标注 partial
     up = sum(1 for r in rows if isinstance(r.get("f3"),(int,float)) and r["f3"] > 0)
     dn = sum(1 for r in rows if isinstance(r.get("f3"),(int,float)) and r["f3"] < 0)
     flat = len(rows) - up - dn
     amt = round(sum(r["f6"] for r in rows if isinstance(r.get("f6"),(int,float)))/1e8, 2)
     return {"source":"eastmoney push2 clist","as_of":_now(),"scope":"沪深北三市含ST",
-            "total":len(rows),"up":up,"down":dn,"flat":flat,"amount_yi":amt}
+            "total":len(rows),"partial":len(rows)<total,"up":up,"down":dn,"flat":flat,"amount_yi":amt}
 def quotes(codes):
     codes = [str(c).strip().lower().removeprefix("sh").removeprefix("sz").removeprefix("bj") for c in codes if c]
     if not codes: return {}
