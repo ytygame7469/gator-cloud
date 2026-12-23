@@ -280,3 +280,34 @@ def hithink_breadth():
             "limit_down_approx": {"count": len(cand_dn),
                                   "rows": [{**row(x), "boards": None} for x in cand_dn[:100]]},
             "stale": False}
+
+
+def indices_multi():
+    """六指数：东财主源，断连切新浪（指数代码显式前缀，000001是上证不是平安银行）。"""
+    try:
+        r = em.indices()
+        if r.get("indices"):
+            return r
+        raise RuntimeError("eastmoney indices empty")
+    except Exception as e:
+        lst = "sh000001,sz399001,sz399006,sh000688,sh000300,sz399852"
+        names = {"000001": "上证指数", "399001": "深证成指", "399006": "创业板指",
+                 "000688": "科创50", "000300": "沪深300", "399852": "中证1000"}
+        req = urllib.request.Request(f"https://hq.sinajs.cn/list={lst}",
+            headers={"User-Agent": "Mozilla/5.0", "Referer": "https://finance.sina.com.cn"})
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            text = resp.read().decode("gbk", errors="ignore")
+        out = []
+        for m in re.finditer(r'hq_str_\w{2}(\d{6})="([^"]*)"', text):
+            f = m.group(2).split(",")
+            if len(f) < 10 or not f[3]:
+                continue
+            px, last = float(f[3]), float(f[2] or 0)
+            out.append({"code": m.group(1), "name": names.get(m.group(1), f[0]),
+                        "price": px, "pct": round((px / last - 1) * 100, 2) if last else None,
+                        "chg": round(px - last, 2),
+                        "amount_yi": round(float(f[9] or 0) / 1e8, 2)})
+        if not out:
+            raise RuntimeError(f"sina indices empty (eastmoney: {e})")
+        return {"source": "sina hq（东财断连兜底）", "as_of": em._now(),
+                "scope": "六指数", "indices": out}
