@@ -2,347 +2,332 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>鳄鱼派 · 纯云端版盘面</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>鳄鱼云哨 · A股纯云端盯盘</title>
 <style>
-:root{--bg:#0f1419;--card:#1a222c;--card2:#202a36;--fg:#e6e6e6;--mut:#93a4b6;--line:#2c3845;--up:#ff4d4f;--dn:#2ecc71;--warn:#ffb020;--err:#ff5c5c;--accent:#7cc7ff}
+:root{--bg:#0b0f15;--panel:#121822;--panel2:#182130;--panel3:#1e293b;--fg:#e8edf5;--mut:#8b9bb0;--line:#263345;--line-soft:#1c2635;--up:#ff4d4f;--up-bg:rgba(255,77,79,.14);--up-bd:rgba(255,77,79,.36);--dn:#22c55e;--dn-bg:rgba(34,197,94,.14);--dn-bd:rgba(34,197,94,.36);--warn:#f59e0b;--warn-bg:rgba(245,158,11,.14);--err:#ef4444;--err-bg:rgba(239,68,68,.18);--info:#38bdf8;--radius:12px;--radius-sm:8px}
 *{box-sizing:border-box}
-body{margin:0;padding:14px;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--fg);font-size:14px;line-height:1.5}
-header{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin-bottom:12px}
-h1{font-size:18px;margin:0}
-.gen{color:var(--mut);font-size:13px}
-.stale-banner{display:none;width:100%;background:#5a1414;border:1px solid var(--err);color:#ffd7d7;padding:10px 14px;border-radius:8px;font-weight:700;font-size:15px}
-.stale-banner.on{display:block}
-.toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-left:auto;font-size:12px;color:var(--mut)}
-button{background:var(--card2);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:6px 12px;font-size:13px;cursor:pointer}
-button:active{background:#2b3a4a}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;min-width:0}
-.card.wide{grid-column:1/-1}
-.card.err{border-color:var(--err)}
-.card h2{font-size:15px;margin:0 0 8px;display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-.meta{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}
-.badge{display:inline-block;background:var(--card2);border:1px solid var(--line);color:var(--mut);border-radius:5px;padding:1px 6px;font-size:11px;max-width:100%;overflow-wrap:anywhere}
-.badge b{color:#cfe0f0;font-weight:600}
-.num-row{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:baseline}
-.big{font-size:24px;font-weight:700}
-.lbl{color:var(--mut);font-size:12px;margin-right:4px}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--fg);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;font-size:13.5px;line-height:1.45;-webkit-font-smoothing:antialiased}
+.num,.mono{font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1,"lnum" 1}
+.wrap{max-width:1680px;margin:0 auto;padding:12px 14px 28px}
+.topbar{position:sticky;top:0;z-index:30;background:rgba(11,15,21,.92);backdrop-filter:blur(8px);border:1px solid var(--line);border-radius:var(--radius);padding:10px 14px;margin-bottom:12px;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+.topbar-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 14px}
+.brand{display:flex;align-items:center;gap:10px;min-width:0}
+.brand-dot{width:10px;height:10px;border-radius:50%;background:var(--dn);box-shadow:0 0 10px var(--dn);flex:0 0 auto}
+.brand-dot.warn{background:var(--warn);box-shadow:0 0 10px var(--warn)}
+.brand-dot.err{background:var(--err);box-shadow:0 0 12px var(--err)}
+h1{margin:0;font-size:17px;font-weight:700;letter-spacing:.2px}
+.edition{font-size:11px;color:var(--mut);background:var(--panel2);border:1px solid var(--line);padding:1px 7px;border-radius:999px}
+.status-group{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;font-size:12px;color:var(--mut)}
+.status-chip{background:var(--panel2);border:1px solid var(--line);border-radius:var(--radius-sm);padding:4px 9px}
+.status-chip.stale{background:var(--err-bg);border-color:var(--err);color:#fecaca}
+.btn{appearance:none;background:var(--panel3);color:var(--fg);border:1px solid #384b63;border-radius:var(--radius-sm);padding:6px 12px;font-size:12.5px;font-weight:600;cursor:pointer}
+.btn:hover{background:#29394f;border-color:#536d8d}
+.btn.ghost{background:transparent;border-color:var(--line);color:var(--mut);padding:4px 8px;font-size:11.5px}
+.btn.ghost.active{background:var(--panel2);color:var(--fg);border-color:var(--info)}
+.stale-banner{display:none;margin-top:10px;padding:10px 14px;border-radius:var(--radius-sm);background:#4a1014;border:1px solid #ff5c5c;color:#ffe4e6;font-weight:700;font-size:14px}
+.stale-banner.on{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+.fetch-err{margin-bottom:12px;padding:9px 13px;border-radius:var(--radius-sm);background:var(--err-bg);border:1px solid var(--err);color:#fecaca;font-size:12.5px}
+.grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:12px}
+.col-12{grid-column:span 12}.col-8{grid-column:span 8}.col-6{grid-column:span 6}.col-4{grid-column:span 4}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px;min-width:0;display:flex;flex-direction:column;gap:8px}
+.card.err{border-color:var(--err);box-shadow:inset 0 0 0 1px rgba(239,68,68,.25)}
+.card.stale-card{border-color:var(--warn)}
+.card-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 10px;border-bottom:1px solid var(--line-soft);padding-bottom:7px}
+.card-title{margin:0;font-size:14.5px;font-weight:700;display:flex;align-items:center;gap:7px}
+.pill{font-size:11px;font-weight:600;padding:1px 7px;border-radius:999px;border:1px solid var(--line);background:var(--panel2);color:var(--mut)}
+.pill.up{background:var(--up-bg);border-color:var(--up-bd);color:#ff9e9f}
+.pill.dn{background:var(--dn-bg);border-color:var(--dn-bd);color:#86efac}
+.pill.warn{background:var(--warn-bg);border-color:rgba(245,158,11,.45);color:#fde68a}
+.pill.err{background:var(--err-bg);border-color:var(--err);color:#fecaca}
+.meta{display:flex;flex-wrap:wrap;gap:5px}
+.mtag{font-size:11px;color:var(--mut);background:var(--panel2);border:1px solid var(--line-soft);border-radius:6px;padding:2px 7px;max-width:100%;overflow-wrap:anywhere}
+.mtag b{color:#b8c7da;font-weight:600;margin-right:3px}
+.idx-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+.idx-box{background:var(--panel2);border:1px solid var(--line-soft);border-radius:var(--radius-sm);padding:8px 10px;min-width:0}
+.idx-box.up{border-color:var(--up-bd);background:linear-gradient(180deg,rgba(255,77,79,.11),var(--panel2))}
+.idx-box.dn{border-color:var(--dn-bd);background:linear-gradient(180deg,rgba(34,197,94,.11),var(--panel2))}
+.idx-name{font-size:12px;color:#cbd5e1;font-weight:600;display:flex;justify-content:space-between;gap:4px}
+.idx-code{font-size:10.5px;color:var(--mut)}
+.idx-px{font-size:18px;font-weight:700;margin:3px 0 1px}
+.idx-chg{font-size:12px;font-weight:600;display:flex;justify-content:space-between;gap:6px}
+.idx-amt{font-size:11px;color:var(--mut);margin-top:2px}
+.kpi-row{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.kpi{background:var(--panel2);border:1px solid var(--line-soft);border-radius:var(--radius-sm);padding:7px 9px}
+.kpi-lbl{font-size:11px;color:var(--mut)}
+.kpi-val{font-size:20px;font-weight:700;line-height:1.2;margin-top:2px}
+.dist-wrap{display:flex;flex-direction:column;gap:4px}
+.dist-row{display:grid;grid-template-columns:64px 1fr 78px;align-items:center;gap:8px;font-size:11.5px}
+.dist-lbl{color:var(--mut);text-align:right}
+.dist-track{position:relative;height:12px;background:var(--panel2);border-radius:999px;overflow:hidden;border:1px solid var(--line-soft)}
+.dist-fill{height:100%;border-radius:999px;transition:width .25s ease}
+.dist-fill.up{background:linear-gradient(90deg,#b91c1c,var(--up))}
+.dist-fill.dn{background:linear-gradient(90deg,#15803d,var(--dn))}
+.dist-val{text-align:right;color:#cbd5e1}
+.tbl-wrap{overflow:auto;max-height:360px;border:1px solid var(--line-soft);border-radius:var(--radius-sm);-webkit-overflow-scrolling:touch}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+thead th{position:sticky;top:0;z-index:2;background:#16202e;color:#9fb0c5;font-weight:600;text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+tbody td{padding:5.5px 8px;border-bottom:1px solid var(--line-soft);white-space:nowrap}
+tbody tr:last-child td{border-bottom:none}
+tbody tr:hover{background:rgba(148,163,184,.06)}
+.r{text-align:right}.code{color:var(--mut);font-size:11.5px}
 .up{color:var(--up)}.dn{color:var(--dn)}.mut{color:var(--mut)}
-.notice{margin-top:8px;padding:7px 10px;border-radius:6px;background:#3a2a10;border:1px solid var(--warn);color:#ffd98a;font-size:13px}
-.notice.err{background:#3a1515;border-color:var(--err);color:#ffb3b3}
-table{width:100%;border-collapse:collapse;font-size:13px}
-th,td{text-align:left;padding:4px 6px;border-bottom:1px solid var(--line);white-space:nowrap}
-th{color:var(--mut);font-weight:500}
-.tr-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
-.code{color:var(--mut);font-size:12px}
-pre{white-space:pre-wrap;word-break:break-word;margin:6px 0 0;font-size:12px;color:#cfe0f0;background:var(--card2);padding:8px;border-radius:6px;max-height:180px;overflow:auto}
-.kv{margin:2px 0}
-.kv .k{color:var(--mut)}
-@media(max-width:560px){
- body{padding:10px;font-size:13px}
- .grid{grid-template-columns:1fr;gap:10px}
- .big{font-size:21px}
- h1{font-size:16px}
- th,td{padding:3px 5px;font-size:12px}
-}
+.boards-split{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.sub-title{font-size:12px;font-weight:700;color:#cbd5e1;margin-bottom:5px;display:flex;justify-content:space-between}
+.da-head{background:var(--panel2);border:1px solid var(--line-soft);border-radius:var(--radius-sm);padding:9px 11px}
+.da-headline{font-size:14px;font-weight:700;color:#f8fafc;margin:4px 0 6px}
+.da-points{margin:0;padding-left:18px;font-size:12.5px;color:#cbd5e1}
+.da-points li{margin:2px 0}
+.prob-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px}
+.prob-card{background:var(--panel2);border:1px solid var(--line-soft);border-radius:var(--radius-sm);padding:8px 10px}
+.prob-title{font-size:11.5px;color:var(--mut);display:flex;justify-content:space-between}
+.prob-main{font-size:15px;font-weight:700;margin:3px 0}
+.bar-mini{height:6px;background:#0e141d;border-radius:999px;overflow:hidden;margin-top:4px}
+.bar-mini>i{display:block;height:100%;background:var(--info)}
+.tabs{display:flex;flex-wrap:wrap;gap:6px}
+.theme-panel{background:var(--panel2);border:1px solid var(--line-soft);border-radius:var(--radius-sm);padding:9px 11px}
+.triggers{display:flex;flex-direction:column;gap:5px;margin-bottom:8px}
+.trig-item{font-size:12px;color:#cbd5e1;background:rgba(11,15,21,.55);border-left:3px solid var(--info);padding:5px 8px;border-radius:0 6px 6px 0}
+.trig-item a{color:#7dd3fc;text-decoration:none}
+.tag{display:inline-block;font-size:10.5px;padding:1px 5px;border-radius:4px;background:var(--panel3);color:#cbd5e1;margin-right:3px}
+.notice{padding:8px 11px;border-radius:var(--radius-sm);font-size:12.5px;border:1px solid var(--warn);background:var(--warn-bg);color:#fde68a}
+.notice.err{border-color:var(--err);background:var(--err-bg);color:#fecaca}
+.empty{color:var(--mut);font-size:12.5px;padding:10px 2px}
+@media(max-width:1180px){.col-8,.col-6,.col-4{grid-column:span 12}.idx-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:680px){.wrap{padding:8px 10px 24px}.topbar{padding:9px 10px}h1{font-size:15.5px}.idx-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.idx-px{font-size:16px}.kpi-row{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.kpi-val{font-size:17px}.boards-split{grid-template-columns:1fr}.dist-row{grid-template-columns:56px 1fr 68px;gap:6px;font-size:11px}table{font-size:12px}thead th,tbody td{padding:5px 6px}}
 </style>
 </head>
 <body>
-<header>
-  <h1>鳄鱼派 · 纯云端版盘面</h1>
-  <span class="gen" id="genInfo">加载中…</span>
-  <span class="gen" id="ageInfo"></span>
-  <div class="toolbar">
-    <span id="nextInfo"></span>
-    <button id="refreshBtn" type="button">立即刷新</button>
-  </div>
-  <div class="stale-banner" id="staleBanner"></div>
-</header>
-<div class="grid" id="grid"><div class="card wide mut">首次加载 gator_snapshot.json …</div></div>
-
+<div class="wrap">
+  <header class="topbar">
+    <div class="topbar-row">
+      <div class="brand"><span class="brand-dot" id="healthDot"></span><h1>鳄鱼云哨</h1><span class="edition" id="editionTag">gator-cloud</span></div>
+      <div class="status-group">
+        <span class="status-chip num" id="genInfo">快照：加载中…</span>
+        <span class="status-chip num" id="ageInfo">年龄：—</span>
+        <span class="status-chip num" id="nextInfo">60s 自动刷新</span>
+        <button class="btn" id="refreshBtn" type="button">立即刷新</button>
+      </div>
+    </div>
+    <div class="stale-banner" id="staleBanner" role="alert"></div>
+  </header>
+  <div id="fetchErrSlot"></div>
+  <main class="grid" id="grid"><div class="card col-12"><div class="empty">首次加载 gator_snapshot.json …</div></div></main>
+</div>
 <script>
 (function(){
-  var REFRESH_MS = 60000;
-  var STALE_MIN = 6;
-  var lastSnap = null, lastOkAt = null, nextAt = 0;
-
-  function esc(v){
-    return String(v==null?'':v).replace(/[&<>"']/g, function(c){
-      return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
-    });
-  }
-  function num(v, d){
-    if(v===null||v===undefined||v===''||isNaN(Number(v))) return '—';
-    return Number(v).toFixed(d==null?2:d);
-  }
-  function parseCST(s){
-    if(!s) return null;
-    var t = String(s).trim().replace(' ','T');
-    if(!/[zZ]|[+-]\d\d:?\d\d$/.test(t)) t += '+08:00';
-    var d = new Date(t);
-    return isNaN(d.getTime()) ? null : d;
-  }
-  function hhmm(s){
-    if(!s) return '—';
-    var m = String(s).match(/(\d{1,2}:\d{2})/);
-    return m ? m[1] : String(s);
-  }
-  function ageMin(){
-    if(!lastSnap) return null;
-    var g = parseCST(lastSnap.generated_at);
-    if(!g) return null;
-    return (Date.now() - g.getTime()) / 60000;
-  }
-  function meta(sect){
-    sect = sect || {};
-    function b(label, val){
-      return '<span class="badge"><b>'+label+'</b> '+esc(val==null||val===''?'—':val)+'</span>';
-    }
-    return '<div class="meta">'+b('source', sect.source)+b('as_of', sect.as_of)+b('scope', sect.scope)+'</div>';
-  }
-  function clsPct(v){
-    var n = Number(v);
-    if(isNaN(n)||n===0) return 'mut';
-    return n>0 ? 'up' : 'dn';
-  }
-  function errBlock(sect){
-    return '<div class="notice err">数据获取失败：'+esc(sect.error||'未知错误')+
-      '<br>时间：'+esc(sect.as_of||'—')+'</div>';
-  }
+  const REFRESH_MS=60000, STALE_MIN=6;
+  let lastSnap=null,lastOkAt=0,nextAt=Date.now()+REFRESH_MS,activeThemeIdx=0,fetchErrorMsg='',fetchErrorAt='';
+  function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+  function safeUrl(u){if(!u)return '';try{const p=new URL(String(u));return (p.protocol==='https:'||p.protocol==='http:')?p.href:'';}catch(_){return '';}}
+  function num(v,d){if(v===null||v===undefined||v===''||Number.isNaN(Number(v)))return '—';return Number(v).toFixed(d==null?2:d);}
+  function fmtPct(v){if(v===null||v===undefined||v===''||Number.isNaN(Number(v)))return '—';const n=Number(v);return (n>0?'+':'')+n.toFixed(2)+'%';}
+  function clsPct(v){const n=Number(v);if(Number.isNaN(n)||n===0)return 'mut';return n>0?'up':'dn';}
+  function parseCST(s){if(!s)return null;let t=String(s).trim().replace(' ','T');if(!/[zZ]|[+-]\d{2}:?\d{2}$/.test(t))t+='+08:00';const d=new Date(t);return Number.isNaN(d.getTime())?null:d;}
+  function hhmmss(s){if(!s)return '—';const d=parseCST(s);if(d)return d.toLocaleTimeString('zh-CN',{hour12:false,timeZone:'Asia/Shanghai'});const m=String(s).match(/(\d{1,2}:\d{2}(?::\d{2})?)/);return m?m[1]:String(s);}
+  function ageMin(){if(!lastSnap||!lastSnap.generated_at)return null;const g=parseCST(lastSnap.generated_at);if(!g)return null;return (Date.now()-g.getTime())/60000;}
+  function metaBar(sect){const o=sect||{};const tag=(k,v)=>`<span class="mtag"><b>${k}</b><span class="mono">${esc(v==null||v===''?'—':v)}</span></span>`;return `<div class="meta">${tag('source',o.source)}${tag('as_of',o.as_of)}${tag('scope',o.scope)}</div>`;}
+  function errBlock(sect){const o=sect||{};return `<div class="notice err">数据获取失败：${esc(o.error||'未知错误')}<br><span class="mono">as_of: ${esc(o.as_of||'—')}</span></div>`;}
 
   function cardIndices(s){
-    var rows = (s.indices||[]);
-    var h = '<div class="card"><h2>六指数</h2>'+meta(s);
-    if(s.error) return h+errBlock(s)+'</div>';
-    if(!rows.length) return h+'<div class="mut">暂无数据</div></div>';
-    h += '<div class="tr-scroll"><table><thead><tr><th>指数</th><th>现价</th><th>涨跌幅</th><th>涨跌</th><th>成交额(亿)</th></tr></thead><tbody>';
-    rows.forEach(function(x){
-      h += '<tr><td>'+esc(x.name)+' <span class="code">'+esc(x.code)+'</span></td>'+
-        '<td>'+num(x.price)+'</td>'+
-        '<td class="'+clsPct(x.pct)+'">'+(x.pct==null?'—':(Number(x.pct)>0?'+':'')+num(x.pct)+'%')+'</td>'+
-        '<td class="'+clsPct(x.chg)+'">'+num(x.chg)+'</td>'+
-        '<td>'+num(x.amount_yi)+'</td></tr>';
-    });
-    return h+'</tbody></table></div></div>';
+    const rows=Array.isArray(s.indices)?s.indices:[];let body='';
+    if(s.error&&!rows.length)body=errBlock(s);
+    else if(!rows.length)body='<div class="empty">暂无指数数据</div>';
+    else{
+      body='<div class="idx-grid">'+rows.map(x=>{const c=clsPct(x.pct);
+        return `<div class="idx-box ${c==='mut'?'':c}"><div class="idx-name"><span>${esc(x.name)}</span><span class="idx-code mono">${esc(x.code)}</span></div><div class="idx-px num ${c}">${num(x.price)}</div><div class="idx-chg num"><span class="${c}">${fmtPct(x.pct)}</span><span class="${c}">${x.chg==null?'—':(Number(x.chg)>0?'+':'')+num(x.chg)}</span></div><div class="idx-amt num">额 ${num(x.amount_yi,1)}亿</div></div>`;}).join('')+'</div>';
+      if(s.error)body+=errBlock(s);
+    }
+    return `<section class="card col-12 ${s.error&&!rows.length?'err':''}"><div class="card-head"><h2 class="card-title">六指数全景</h2><span class="pill">${esc(s.scope||'六指数')}</span></div>${metaBar(s)}${body}</section>`;
   }
 
   function cardBreadth(s){
-    var h = '<div class="card"><h2>涨跌家数 <span class="badge">沪深北三市含ST</span></h2>'+meta(s);
-    if(s.error && s.total==null) return h+errBlock(s)+'</div>';
-    var staleNote = '';
-    if(s.stale){
-      staleNote = '<div class="notice">家数数据截至 '+esc(hhmm(s.as_of))+'，源断连用缓存'+
-        (s.stale_reason?'（'+esc(s.stale_reason)+'）':'')+'</div>';
+    const isErr=Boolean(s.error&&s.total==null);const pills=[];
+    if(s.stale)pills.push('<span class="pill warn">缓存 stale</span>');
+    if(s.partial)pills.push('<span class="pill err">partial</span>');
+    if(s.fallback_from)pills.push(`<span class="pill warn">降级←${esc(s.fallback_from)}</span>`);
+    let body='';
+    if(isErr)body=errBlock(s);
+    else{
+      const total=Number(s.total)||0,up=Number(s.up)||0,dn=Number(s.down)||0,flat=Number(s.flat)||0;
+      body+=`<div class="kpi-row"><div class="kpi"><div class="kpi-lbl">上涨</div><div class="kpi-val num up">${up}</div></div><div class="kpi"><div class="kpi-lbl">下跌</div><div class="kpi-val num dn">${dn}</div></div><div class="kpi"><div class="kpi-lbl">平盘</div><div class="kpi-val num mut">${flat}</div></div><div class="kpi"><div class="kpi-lbl">家数合计</div><div class="kpi-val num">${total}</div></div><div class="kpi"><div class="kpi-lbl">全A成交(亿)</div><div class="kpi-val num">${num(s.amount_yi,1)}</div></div></div>`;
+      if(s.stale)body+=`<div class="notice" style="margin-top:8px">家数数据截至 <strong>${esc(hhmmss(s.as_of))}</strong>，源断连用缓存${s.stale_reason?'（'+esc(s.stale_reason)+'）':''}</div>`;
+      if(s.error)body+=errBlock(s);
+      const dist=Array.isArray(s.distribution)?s.distribution:[];
+      if(dist.length){
+        const maxCnt=Math.max(1,...dist.map(d=>Number(d.count)||0));
+        body+=`<div class="sub-title" style="margin-top:8px"><span>涨跌分布区间</span><span class="mut mono">基准 ${total||maxCnt}</span></div>`;
+        body+='<div class="dist-wrap">'+dist.map(d=>{
+          const lbl=String(d.label||''),cnt=Number(d.count)||0,isNeg=lbl.startsWith('-')||lbl.startsWith('<');
+          const pctW=Math.round(cnt/maxCnt*100),share=total?(cnt/total*100).toFixed(1)+'%':'';
+          return `<div class="dist-row"><span class="dist-lbl mono">${esc(lbl)}</span><div class="dist-track"><div class="dist-fill ${isNeg?'dn':'up'}" style="width:${pctW}%"></div></div><span class="dist-val num">${cnt}${share?` <span class="code">(${share})</span>`:''}</span></div>`;}).join('')+'</div>';
+      }
     }
-    if(s.error && !s.stale) return h+errBlock(s)+'</div>';
-    h += '<div class="num-row">'+
-      '<span><span class="lbl">涨</span><span class="big up">'+(s.up==null?'—':esc(s.up))+'</span></span>'+
-      '<span><span class="lbl">跌</span><span class="big dn">'+(s.down==null?'—':esc(s.down))+'</span></span>'+
-      '<span><span class="lbl">平</span><span class="big mut">'+(s.flat==null?'—':esc(s.flat))+'</span></span>'+
-      '<span><span class="lbl">总数</span><span class="big">'+(s.total==null?'—':esc(s.total))+'</span></span>'+
-      '</div>';
-    h += '<div class="kv mut" style="margin-top:8px">成交额(亿)：'+num(s.amount_yi)+
-         (s.partial?' · <span class="up">partial</span>':'')+
-         (s.fallback_from?' · 东财断连→新浪兜底':'')+'</div>';
-    if(s.distribution && s.distribution.length){
-      var mx = Math.max.apply(null, s.distribution.map(function(d){return d.count;})) || 1;
-      h += '<div style="margin-top:10px">';
-      s.distribution.forEach(function(d){
-        var neg = d.label.indexOf('-')===0 || d.label.indexOf('<')===0;
-        h += '<div style="display:flex;align-items:center;gap:6px;font-size:11px;margin:2px 0">'+
-          '<span style="width:52px;text-align:right" class="mut">'+esc(d.label)+'</span>'+
-          '<span style="flex:1;background:var(--card2);border-radius:3px;height:10px;overflow:hidden">'+
-          '<span style="display:block;height:10px;width:'+Math.round(d.count/mx*100)+'%;background:'+(neg?'var(--dn)':'var(--up)')+'"></span></span>'+
-          '<span style="width:44px">'+esc(d.count)+'</span></div>';
-      });
-      h += '</div>';
-    }
-    h += staleNote;
-    if(s.stale && !(s.error===undefined) && s.error) h += '<div class="notice err">'+esc(s.error)+'</div>';
-    return h+'</div>';
+    return `<section class="card col-6 ${isErr?'err':''} ${s.stale?'stale-card':''}"><div class="card-head"><h2 class="card-title">涨跌家数与分布</h2><div style="display:flex;gap:5px;flex-wrap:wrap">${pills.join('')}</div></div>${metaBar(s)}${body}</section>`;
   }
 
-  function cardPool(title, s){
-    var h = '<div class="card"><h2>'+esc(title)+' <span class="badge">共 '+(s.count==null?'—':esc(s.count))+' 家</span></h2>'+meta(s);
-    if(s.error) return h+errBlock(s)+'</div>';
-    var rows = s.rows||[];
-    h += '<div class="kv mut">日期：'+esc(s.date||'—')+'</div>';
-    if(!rows.length) return h+'<div class="mut" style="margin-top:6px">当前无数据（可能非交易时段或尚未封板）</div></div>';
-    h += '<div class="tr-scroll"><table><thead><tr><th>名称</th><th>代码</th><th>涨幅</th><th>连板</th></tr></thead><tbody>';
-    rows.slice(0,12).forEach(function(r){
-      h += '<tr><td>'+esc(r.name)+'</td><td class="code">'+esc(r.code)+'</td><td class="up">'+
-        (r.pct==null?'—':esc(r.pct)+'%')+'</td><td>'+esc(r.boards==null?'—':r.boards)+'</td></tr>';
-    });
-    return h+'</tbody></table></div></div>';
+  function cardPool(title,kind,s){
+    const isUp=kind==='ZT',rows=Array.isArray(s.rows)?s.rows:[],cnt=s.count==null?'—':Number(s.count);let body='';
+    if(s.error)body=errBlock(s);
+    else if(!rows.length)body=`<div class="empty">日期 ${esc(s.date||'—')} · 当前无${isUp?'涨停':'跌停'}标的</div>`;
+    else{
+      const shown=rows.slice(0,15);
+      body=`<div class="sub-title"><span>日期 ${esc(s.date||'—')}</span><span class="mut mono">展示 ${shown.length}/${cnt}</span></div><div class="tbl-wrap"><table><thead><tr><th>名称</th><th>代码</th><th class="r">涨幅</th><th class="r">连板</th></tr></thead><tbody>`+
+      shown.map(r=>`<tr><td>${esc(r.name)}</td><td class="code mono">${esc(r.code)}</td><td class="r num ${isUp?'up':'dn'}">${fmtPct(r.pct)}</td><td class="r num">${r.boards==null||r.boards===''?'—':esc(r.boards)}</td></tr>`).join('')+'</tbody></table></div>';
+    }
+    return `<section class="card col-6 ${s.error?'err':''}"><div class="card-head"><h2 class="card-title">${esc(title)}</h2><span class="pill ${isUp?'up':'dn'} num">共 ${cnt} 家</span></div>${metaBar(s)}${body}</section>`;
   }
 
+  function stockTable(rows,extra){
+    return `<div class="tbl-wrap"><table><thead><tr><th>#</th><th>名称</th><th>代码</th><th class="r">现价</th><th class="r">涨幅</th><th class="r">成交额(亿)</th>${extra?'<th class="r">换手%</th>':''}</tr></thead><tbody>`+
+    rows.slice(0,20).map((r,i)=>`<tr><td class="code num">${i+1}</td><td>${esc(r.name)}</td><td class="code mono">${esc(r.code)}</td><td class="r num">${num(r.price)}</td><td class="r num ${clsPct(r.pct)}">${fmtPct(r.pct)}</td><td class="r num">${num(r.amount_yi,2)}</td>${extra?`<td class="r num">${num(r.turnover,2)}</td>`:''}</tr>`).join('')+'</tbody></table></div>';
+  }
+  function cardTopAmount(bs){
+    const s=bs||{},rows=Array.isArray(s.top_amount)?s.top_amount:[];
+    const body=rows.length?stockTable(rows):(s.error?errBlock(s):'<div class="empty">暂无成交额 TOP20 数据</div>');
+    return `<section class="card col-6 ${!rows.length&&s.error?'err':''}"><div class="card-head"><h2 class="card-title">成交额 TOP20</h2><span class="pill num">${rows.length} 只</span></div>${metaBar(s)}${body}</section>`;
+  }
+  function cardTopGainers(bs,ps){
+    const s=(Array.isArray(bs&&bs.top_gainers)&&bs.top_gainers.length)?bs:(ps||{});
+    const rows=Array.isArray(s.top_gainers)?s.top_gainers:(Array.isArray(s.rows)?s.rows:[]);
+    const body=rows.length?stockTable(rows):(s.error?errBlock(s):'<div class="empty">暂无涨幅 TOP20 数据</div>');
+    return `<section class="card col-6 ${!rows.length&&s.error?'err':''}"><div class="card-head"><h2 class="card-title">涨幅 TOP20</h2><span class="pill up num">${rows.length} 只</span></div>${metaBar(s)}${body}</section>`;
+  }
   function cardPick(s){
-    var h = '<div class="card"><h2>机会池 · 涨幅榜</h2>'+meta(s);
-    if(s.error) return h+errBlock(s)+'</div>';
-    var rows = s.rows||[];
-    if(!rows.length) return h+'<div class="mut">暂无数据</div></div>';
-    h += '<div class="tr-scroll"><table><thead><tr><th>名称</th><th>代码</th><th>现价</th><th>涨幅</th><th>成交额(亿)</th><th>换手%</th></tr></thead><tbody>';
-    rows.slice(0,15).forEach(function(r){
-      h += '<tr><td>'+esc(r.name)+'</td><td class="code">'+esc(r.code)+'</td><td>'+num(r.price)+
-        '</td><td class="'+clsPct(r.pct)+'">'+(r.pct==null?'—':(Number(r.pct)>0?'+':'')+num(r.pct)+'%')+
-        '</td><td>'+num(r.amount_yi)+'</td><td>'+num(r.turnover)+'</td></tr>';
-    });
-    return h+'</tbody></table></div></div>';
-  }
-
-  function cardTopAmount(s){
-    var h = '<div class="card"><h2>成交额 TOP20</h2>'+meta(s);
-    var rows = s.top_amount||[];
-    if(!rows.length) return h+'<div class="mut">暂无数据</div></div>';
-    h += '<div class="tr-scroll"><table><thead><tr><th>名称</th><th>代码</th><th>现价</th><th>涨幅</th><th>成交额(亿)</th></tr></thead><tbody>';
-    rows.forEach(function(r){
-      h += '<tr><td>'+esc(r.name)+'</td><td class="code">'+esc(r.code)+'</td><td>'+num(r.price)+
-        '</td><td class="'+clsPct(r.pct)+'">'+(Number(r.pct)>0?'+':'')+num(r.pct)+'%</td><td>'+num(r.amount_yi)+'</td></tr>';
-    });
-    return h+'</tbody></table></div></div>';
+    const rows=Array.isArray(s.rows)?s.rows:[];
+    const body=s.error?errBlock(s):(!rows.length?'<div class="empty">暂无机会池数据</div>':stockTable(rows,true));
+    return `<section class="card col-6 ${s.error?'err':''}"><div class="card-head"><h2 class="card-title">机会池 · 涨幅榜</h2><span class="pill num">${rows.length} 条</span></div>${metaBar(s)}${body}</section>`;
   }
 
   function cardBoards(s){
-    var h = '<div class="card"><h2>板块涨幅榜</h2>'+meta(s);
-    if(s.error) return h+errBlock(s)+'</div>';
-    [['industry','行业'],['concept','概念']].forEach(function(pair){
-      var rows = s[pair[0]]||[];
-      h += '<div class="kv mut" style="margin-top:6px">'+pair[1]+'</div>';
-      h += '<div class="tr-scroll"><table><thead><tr><th>板块</th><th>涨幅</th><th>涨/跌家</th><th>领涨</th></tr></thead><tbody>';
-      rows.slice(0,10).forEach(function(r){
-        h += '<tr><td>'+esc(r.name)+'</td><td class="'+clsPct(r.pct)+'">'+(Number(r.pct)>0?'+':'')+num(r.pct)+
-          '%</td><td>'+esc(r.up==null?'—':r.up)+'/'+esc(r.down==null?'—':r.down)+'</td><td>'+esc(r.leader||'—')+'</td></tr>';
-      });
-      h += '</tbody></table></div>';
-    });
-    return h+'</div>';
+    let body='';
+    if(s.error)body=errBlock(s);
+    else{
+      const side=(label,arr)=>{
+        const rows=Array.isArray(arr)?arr.slice(0,12):[];
+        if(!rows.length)return `<div><div class="sub-title"><span>${label}</span></div><div class="empty">暂无数据</div></div>`;
+        return `<div><div class="sub-title"><span>${label}</span><span class="mut mono">TOP ${rows.length}</span></div><div class="tbl-wrap"><table><thead><tr><th>板块</th><th class="r">涨幅</th><th class="r">涨/跌</th><th>领涨</th></tr></thead><tbody>`+
+        rows.map(r=>`<tr><td>${esc(r.name)}</td><td class="r num ${clsPct(r.pct)}">${fmtPct(r.pct)}</td><td class="r num"><span class="up">${r.up??'—'}</span>/<span class="dn">${r.down??'—'}</span></td><td>${esc(r.leader||'—')} <span class="num ${clsPct(r.leader_pct)}">${r.leader_pct==null?'':fmtPct(r.leader_pct)}</span></td></tr>`).join('')+'</tbody></table></div></div>';
+      };
+      body=`<div class="boards-split">${side('行业板块',s.industry)}${side('概念板块',s.concept)}</div>`;
+    }
+    return `<section class="card col-6 ${s.error?'err':''}"><div class="card-head"><h2 class="card-title">行业 / 概念板块榜</h2><span class="pill">板块联动</span></div>${metaBar(s)}${body}</section>`;
   }
 
   function cardDA(s){
-    var h = '<div class="card"><h2>DA判断</h2>'+meta(s);
-    if(s.error) return h+errBlock(s)+'</div>';
-    h += '<div class="kv"><span class="k">phase：</span>'+esc(s.phase==null?'—':s.phase)+
-         ' · <span class="k">generated_at：</span>'+esc(s.generated_at||'—')+'</div>';
-    var v = s.verdict;
-    if(v!=null){
-      h += '<div class="kv"><span class="k">verdict：</span>'+
-        (typeof v==='object' ? '</div><pre>'+esc(JSON.stringify(v,null,1))+'</pre>' : esc(v)+'</div>');
+    let body='';
+    if(s.error)body=errBlock(s);
+    else{
+      const verdict=s.verdict&&typeof s.verdict==='object'?s.verdict:null;
+      const ai=s.ai_judgment&&typeof s.ai_judgment==='object'?s.ai_judgment:null;
+      const themesObj=s.themes&&typeof s.themes==='object'?s.themes:null;
+      const themes=Array.isArray(themesObj&&themesObj.themes)?themesObj.themes:[];
+      body+=`<div class="da-head"><div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px;color:var(--mut)"><span class="pill">阶段: ${esc(s.phase||(verdict&&verdict.phase)||'—')}</span><span class="mono">生成: ${esc(hhmmss(s.generated_at))}</span>${verdict&&verdict.fetchedAt?`<span class="mono">结论抓取: ${esc(verdict.fetchedAt)}</span>`:''}</div>${verdict&&verdict.headline?`<div class="da-headline">${esc(verdict.headline)}</div>`:''}${Array.isArray(verdict&&verdict.points)&&verdict.points.length?`<ul class="da-points">${verdict.points.map(p=>`<li>${esc(p)}</li>`).join('')}</ul>`:(typeof s.verdict==='string'?`<div class="da-headline">${esc(s.verdict)}</div>`:'')}</div>`;
+      if(ai&&ai.answers){
+        const ans=ai.answers,env=ans.env_type||{},chase=ans.chase_risk||{};
+        const probs=env.probabilities&&typeof env.probabilities==='object'?env.probabilities:{};
+        const items=[
+          {k:'环境判断',v:env.choice||'—',p:env.confidence},
+          {k:'追高风险',v:chase.score!=null?Number(chase.score).toFixed(2):'—',p:chase.confidence},
+          {k:'主线延续',v:ans.mainline_continue?ans.mainline_continue.type:'—',p:ans.mainline_continue&&ans.mainline_continue.confidence},
+          {k:'量能承接',v:ans.breadth_hold?ans.breadth_hold.type:'—',p:ans.breadth_hold&&ans.breadth_hold.confidence}];
+        body+='<div class="prob-grid">'+items.map(it=>{
+          const pct=it.p==null?0:Math.max(0,Math.min(100,Math.round(Number(it.p)*100)));
+          return `<div class="prob-card"><div class="prob-title"><span>${esc(it.k)}</span><span class="mono">${it.p==null?'—':pct+'%'}</span></div><div class="prob-main">${esc(it.v)}</div><div class="bar-mini"><i style="width:${pct}%"></i></div></div>`;}).join('')+'</div>';
+        const probStr=Object.keys(probs).map(k=>`${k}:${(Number(probs[k])*100).toFixed(0)}%`).join(' · ');
+        if(probStr||ai.note)body+=`<div class="mtag"><b>影子模型(${esc(ai.model||'shadow')})</b> ${esc(probStr)} ${ai.note?'· '+esc(ai.note):''}</div>`;
+      }
+      if(themes.length){
+        if(activeThemeIdx>=themes.length)activeThemeIdx=0;
+        const cur=themes[activeThemeIdx];
+        body+='<div class="tabs">'+themes.map((t,idx)=>`<button type="button" class="btn ghost ${idx===activeThemeIdx?'active':''}" data-tidx="${idx}">${esc(t.label||t.id||('题材'+(idx+1)))}</button>`).join('')+'</div>';
+        const trigs=Array.isArray(cur.triggers)?cur.triggers.slice(0,4):[];
+        const stocks=Array.isArray(cur.stocks)?cur.stocks.slice(0,8):[];
+        body+='<div class="theme-panel">';
+        if(trigs.length)body+='<div class="triggers">'+trigs.map(tr=>{
+          const url=safeUrl(tr.url);
+          const link=url?` <a href="${esc(url)}" target="_blank" rel="noopener noreferrer">原文↗</a>`:'';
+          return `<div class="trig-item"><span class="mut mono">${esc(tr.time||'')}</span> <strong>${esc(tr.source||'')}</strong>：${esc(tr.text||'')}${link}</div>`;}).join('')+'</div>';
+        if(stocks.length)body+=`<div class="tbl-wrap"><table><thead><tr><th>标的</th><th class="r">涨幅</th><th>标签</th><th>热度</th></tr></thead><tbody>`+
+          stocks.map(st=>`<tr><td>${esc(st.name)} <span class="code mono">${esc(st.code)}</span></td><td class="r num ${clsPct(st.pct)}">${fmtPct(st.pct)}</td><td>${(Array.isArray(st.tags)?st.tags.slice(0,2):[]).map(tg=>`<span class="tag">${esc(tg)}</span>`).join('')}</td><td class="code">${esc(st.popTag||'')}</td></tr>`).join('')+'</tbody></table></div>';
+        body+='</div>';
+      }
+      if(Array.isArray(s.errors)&&s.errors.length)body+=`<div class="notice err">DA errors: ${esc(JSON.stringify(s.errors))}</div>`;
     }
-    if(s.themes){
-      h += '<div class="kv"><span class="k">themes：</span></div><pre>'+esc(JSON.stringify(s.themes,null,1))+'</pre>';
-    }
-    if(s.ai_judgment){
-      h += '<div class="kv"><span class="k">ai_judgment：</span></div><pre>'+
-        esc(typeof s.ai_judgment==='string'?s.ai_judgment:JSON.stringify(s.ai_judgment,null,1))+'</pre>';
-    }
-    if(s.errors && (Array.isArray(s.errors)?s.errors.length:true)){
-      h += '<div class="notice err">DA errors：'+esc(JSON.stringify(s.errors))+'</div>';
-    }
-    return h+'</div>';
+    return `<section class="card col-8 ${s.error?'err':''}"><div class="card-head"><h2 class="card-title">DA AI 盘面判断与题材</h2><span class="pill">资讯/影子判断</span></div>${metaBar(s)}${body}</section>`;
   }
 
   function cardWatch(s){
-    var h = '<div class="card"><h2>关注票</h2>'+meta(s);
-    if(s.error) return h+errBlock(s)+'</div>';
-    if(s.configured===false || s.status==='no_private_config'){
-      return h+'<div class="notice">未配置私有关注票（no_private_config）。关注票只从环境变量或 ~/.gator_private/ 私有配置读取，公开页不展示任何持仓/股数/成本。</div></div>';
+    let body='';
+    if(s.error)body=errBlock(s);
+    else if(s.configured===false||s.status==='no_private_config')
+      body='<div class="notice">未配置私有关注票（<code>no_private_config</code>）。仅从环境变量或 <code>~/.gator_private/</code> 读取，公开页面不展示任何持仓、股数或成本。</div>';
+    else{
+      const q=s.quotes||{},codes=Object.keys(q);
+      if(!codes.length)body='<div class="empty">私有配置已读取，但暂无行情</div>';
+      else body=`<div class="tbl-wrap"><table><thead><tr><th>名称</th><th>代码</th><th class="r">现价</th><th class="r">涨跌幅</th><th>源</th></tr></thead><tbody>`+
+        codes.map(c=>{const x=q[c]||{};
+          return `<tr><td>${esc(x.name||'—')}${x.suspect?` <span class="pill warn" title="${esc(x.suspect)}">存疑</span>`:''}</td><td class="code mono">${esc(c)}</td><td class="r num">${x.preopen_last_close?'<span class="mut">昨收 </span>':''}${num(x.price)}</td><td class="r num ${clsPct(x.pct)}">${fmtPct(x.pct)}</td><td class="code mono">${esc(x.src||'—')}</td></tr>`;}).join('')+'</tbody></table></div>';
     }
-    var q = s.quotes||{};
-    var codes = Object.keys(q);
-    if(!codes.length) return h+'<div class="mut">私有配置已读取，但暂无行情</div></div>';
-    h += '<div class="tr-scroll"><table><thead><tr><th>名称</th><th>代码</th><th>现价</th><th>涨跌幅</th><th>源</th></tr></thead><tbody>';
-    codes.forEach(function(c){
-      var x = q[c]||{};
-      h += '<tr><td>'+esc(x.name||'—')+'</td><td class="code">'+esc(c)+'</td><td>'+
-        (x.preopen_last_close?'<span class="mut">昨收 </span>':'')+num(x.price)+
-        '</td><td class="'+clsPct(x.pct)+'">'+(x.pct==null?'—':(Number(x.pct)>0?'+':'')+num(x.pct)+'%')+
-        '</td><td class="code">'+esc(x.src||'—')+'</td></tr>';
-    });
-    return h+'</tbody></table></div></div>';
+    return `<section class="card col-4 ${s.error?'err':''}"><div class="card-head"><h2 class="card-title">关注票</h2><span class="pill">${s.configured===false?'未配置':'私有只读'}</span></div>${metaBar(s)}${body}</section>`;
   }
 
   function render(){
-    var grid = document.getElementById('grid');
-    if(!lastSnap){ grid.innerHTML = '<div class="card wide notice err">尚未取到 gator_snapshot.json</div>'; return; }
-    var s = lastSnap;
-    var parts = [];
-    function safeCard(fn){
-      try { parts.push(fn()); }
-      catch(e){
-        parts.push('<div class="card err"><div class="notice err">该卡片渲染失败：'+esc(e && e.message || e)+'</div></div>');
-      }
-    }
-    safeCard(function(){ return cardIndices(s.indices||{}); });
-    safeCard(function(){ return cardBreadth(s.breadth||{}); });
-    safeCard(function(){ return cardPool('涨停池', s.limit_up||{}); });
-    safeCard(function(){ return cardPool('跌停池', s.limit_down||{}); });
-    safeCard(function(){ return cardPick(s.pick||{}); });
-    safeCard(function(){ return cardTopAmount(s.breadth||{}); });
-    safeCard(function(){ return cardBoards(s.boards||{}); });
-    safeCard(function(){ return cardDA(s.da||{}); });
-    safeCard(function(){ return cardWatch(s.watch_quotes||{}); });
-    grid.innerHTML = parts.join('');
+    const grid=document.getElementById('grid');
+    if(!lastSnap){grid.innerHTML='<section class="card col-12 err"><div class="notice err">尚未取到 gator_snapshot.json</div></section>';return;}
+    const s=lastSnap;
+    document.getElementById('editionTag').textContent=s.edition||'gator-cloud';
+    const sections=[
+      ()=>cardIndices(s.indices||{}),
+      ()=>cardBreadth(s.breadth||{}),
+      ()=>cardPool('涨停池','ZT',s.limit_up||{}),
+      ()=>cardPool('跌停池','DT',s.limit_down||{}),
+      ()=>cardTopAmount(s.breadth||{}),
+      ()=>cardTopGainers(s.breadth||{},s.pick||{}),
+      ()=>cardPick(s.pick||{}),
+      ()=>cardBoards(s.boards||{}),
+      ()=>cardDA(s.da||{}),
+      ()=>cardWatch(s.watch_quotes||{})];
+    grid.innerHTML=sections.map(fn=>{try{return fn();}catch(e){return `<section class="card col-6 err"><div class="notice err">卡片渲染异常：${esc(e&&e.message||e)}</div></section>`;}}).join('');
+    grid.querySelectorAll('[data-tidx]').forEach(btn=>btn.addEventListener('click',()=>{activeThemeIdx=Number(btn.getAttribute('data-tidx'))||0;render();}));
   }
 
   function renderHeader(){
-    var genEl = document.getElementById('genInfo');
-    var ageEl = document.getElementById('ageInfo');
-    var banner = document.getElementById('staleBanner');
-    var nextEl = document.getElementById('nextInfo');
+    const genEl=document.getElementById('genInfo'),ageEl=document.getElementById('ageInfo'),
+          nextEl=document.getElementById('nextInfo'),banner=document.getElementById('staleBanner'),
+          dot=document.getElementById('healthDot'),errSlot=document.getElementById('fetchErrSlot');
+    errSlot.innerHTML=fetchErrorMsg?`<div class="fetch-err">拉取 gator_snapshot.json 失败：${esc(fetchErrorMsg)}（${esc(fetchErrorAt)}）— ${lastSnap?'保留上一份快照展示':'暂无可用快照'}</div>`:'';
     if(lastSnap){
-      genEl.textContent = '快照生成时间：' + (lastSnap.generated_at || '—');
-      var a = ageMin();
-      if(a==null){ ageEl.textContent = ''; banner.className='stale-banner'; }
-      else {
-        var am = Math.max(0, Math.floor(a));
-        ageEl.textContent = '数据年龄：' + (a<1 ? '刚刚' : am + ' 分钟前');
-        if(a > STALE_MIN){
-          banner.textContent = '⚠ 快照已过期：已 ' + am + ' 分钟未更新（阈值 ' + STALE_MIN + ' 分钟），生成于 ' + (lastSnap.generated_at||'—');
-          banner.className = 'stale-banner on';
-        } else {
-          banner.className = 'stale-banner';
-          banner.textContent = '';
+      genEl.textContent='快照：'+(lastSnap.generated_at||'—');
+      const a=ageMin();
+      if(a==null){
+        ageEl.textContent='年龄：未知';ageEl.className='status-chip num stale';dot.className='brand-dot err';
+        banner.className='stale-banner on';
+        banner.innerHTML=`<span>⚠ 快照时间无法解析（generated_at: ${esc(lastSnap.generated_at||'—')}）</span>`;
+      }else{
+        const am=Math.max(0,Math.floor(a));
+        ageEl.textContent='年龄：'+(a<1?'刚刚':am+' 分钟前');
+        if(a>STALE_MIN){
+          ageEl.className='status-chip num stale';dot.className='brand-dot err';banner.className='stale-banner on';
+          banner.innerHTML=`<span>⚠ 快照已过期：已 ${am} 分钟未更新（阈值 ${STALE_MIN} 分钟），生成于 ${esc(lastSnap.generated_at||'—')}</span><span class="mono">请检查云端推送任务</span>`;
+        }else{
+          ageEl.className='status-chip num';dot.className=fetchErrorMsg?'brand-dot warn':'brand-dot';
+          banner.className='stale-banner';banner.innerHTML='';
         }
       }
-    }
-    if(lastOkAt){
-      var left = Math.max(0, Math.ceil((nextAt - Date.now())/1000));
-      nextEl.textContent = '每 60 秒自动刷新 · ' + left + ' 秒后重拉 gator_snapshot.json';
-    }
+    }else dot.className='brand-dot err';
+    if(lastOkAt)nextEl.textContent=`60s 自刷新 · ${Math.max(0,Math.ceil((nextAt-Date.now())/1000))}s`;
   }
 
   function load(){
-    nextAt = Date.now() + REFRESH_MS;
-    fetch('gator_snapshot.json?t=' + Date.now(), {cache:'no-store'})
-      .then(function(r){ if(!r.ok) throw new Error('HTTP '+r.status); return r.json(); })
-      .then(function(d){
-        lastSnap = d; lastOkAt = Date.now();
-        render(); renderHeader();
-      })
-      .catch(function(e){
-        lastOkAt = Date.now();
-        var grid = document.getElementById('grid');
-        var box = document.createElement('div');
-        box.className = 'card wide notice err';
-        box.textContent = '拉取 gator_snapshot.json 失败：' + (e && e.message || e) + '（' + new Date().toLocaleTimeString() + '），' +
-          (lastSnap ? '以下仍为上一份快照' : '暂无快照');
-        if(lastSnap){
-          var old = document.getElementById('fetchErr');
-          if(old) old.remove();
-          box.id = 'fetchErr';
-          grid.parentNode.insertBefore(box, grid);
-        } else {
-          grid.innerHTML = '';
-          grid.appendChild(box);
-        }
-        renderHeader();
-      });
+    nextAt=Date.now()+REFRESH_MS;
+    fetch('gator_snapshot.json?t='+Date.now(),{cache:'no-store'})
+      .then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.json();})
+      .then(d=>{lastSnap=d;lastOkAt=Date.now();fetchErrorMsg='';fetchErrorAt='';render();renderHeader();})
+      .catch(e=>{fetchErrorMsg=(e&&e.message)||String(e);fetchErrorAt=new Date().toLocaleTimeString('zh-CN',{hour12:false});renderHeader();});
   }
-
-  document.getElementById('refreshBtn').addEventListener('click', load);
-  load();
-  setInterval(load, REFRESH_MS);
-  setInterval(renderHeader, 1000);
+  document.getElementById('refreshBtn').addEventListener('click',load);
+  load();setInterval(load,REFRESH_MS);setInterval(renderHeader,1000);
 })();
 </script>
 </body>
