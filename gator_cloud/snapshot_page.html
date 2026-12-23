@@ -112,6 +112,7 @@ tbody tr:hover{background:rgba(148,163,184,.06)}
     <div class="stale-banner" id="staleBanner" role="alert"></div>
   </header>
   <div id="fetchErrSlot"></div>
+  <nav id="sideNav" style="position:sticky;top:52px;z-index:5;display:flex;gap:6px;flex-wrap:wrap;padding:6px 0;background:inherit"></nav>
   <main class="grid" id="grid"><div class="card col-12"><div class="empty">首次加载 gator_snapshot.json …</div></div></main>
 </div>
 <script>
@@ -351,6 +352,12 @@ tbody tr:hover{background:rgba(148,163,184,.06)}
       ()=>cardDA(s.da||{}),
       ()=>cardWatch(s.watch_quotes||{})];
     grid.innerHTML=sections.map(fn=>{try{return fn();}catch(e){return `<section class="card col-6 err"><div class="notice err">卡片渲染异常：${esc(e&&e.message||e)}</div></section>`;}}).join('');
+    const nav=document.getElementById('sideNav');
+    if(nav){const titles=[...grid.querySelectorAll('.card-title')];
+      nav.innerHTML=titles.map((t,i)=>{const card=t.closest('.card');const stale=card.classList.contains('stale-lock')||card.classList.contains('err');
+        return `<button type="button" class="btn ghost" data-nav="${i}">${esc(t.textContent)}${stale?' <span style="color:#f87171">●</span>':''}</button>`;}).join('');
+      nav.querySelectorAll('[data-nav]').forEach(b=>b.addEventListener('click',()=>{
+        const t=titles[Number(b.getAttribute('data-nav'))];if(t)t.closest('.card').scrollIntoView({behavior:'smooth',block:'start'});}));}
     grid.querySelectorAll('[data-tidx]').forEach(btn=>btn.addEventListener('click',()=>{activeThemeIdx=Number(btn.getAttribute('data-tidx'))||0;render();}));
   }
 
