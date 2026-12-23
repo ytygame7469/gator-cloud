@@ -239,12 +239,29 @@ def hithink_breadth():
                <= -_limit_pct(x.get("ticker")) + 0.35]
     cand_up.sort(key=lambda x: x.get("turnover") or 0, reverse=True)
     cand_dn.sort(key=lambda x: x.get("turnover") or 0, reverse=True)
+    # ST 主板 5% 档：先按涨跌幅圈候选，再用名称确认 ST（东财跌停池不含 ST，
+    # 同花顺口径含 ST，两边差的就是这批）
+    st_cand = [x for x in items if _limit_pct(x.get("ticker")) == 10.0
+               and (4.65 <= (x.get("price_change_ratio_pct") or 0) <= 5.6
+                    or -5.6 <= (x.get("price_change_ratio_pct") or 0) <= -4.65)]
     names = {}
     try:
-        codes = [x["ticker"] for x in top_amt + top_gain + cand_up[:100] + cand_dn[:100]]
+        codes = [x["ticker"] for x in top_amt + top_gain + cand_up[:100] + cand_dn[:100] + st_cand[:200]]
         names = {c: q.get("name") for c, q in em.quotes(sorted(set(codes))).items()}
     except Exception:
-        pass
+        names = {}
+    if len(names) < len(set(codes)) // 2:  # 东财断连时名称切新浪（ST确认靠名称）
+        try:
+            uniq = sorted(set(codes))
+            for i in range(0, len(uniq), 80):
+                for c, q in sina_quotes(uniq[i:i + 80]).items():
+                    names.setdefault(c, q.get("name"))
+        except Exception:
+            pass
+    for x in st_cand:
+        if "ST" in (names.get(x.get("ticker")) or ""):
+            pct = x.get("price_change_ratio_pct") or 0
+            (cand_up if pct > 0 else cand_dn).append(x)
     # 主板 ST 为 5% 限制、无名称批量确认，推算口径不含 ST 5% 档，页面标注说明
     def row(x):
         return {"code": x.get("ticker"), "name": names.get(x.get("ticker")) or x.get("ticker"),
