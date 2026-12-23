@@ -101,7 +101,7 @@ tbody tr:hover{background:rgba(148,163,184,.06)}
 <div class="wrap">
   <header class="topbar">
     <div class="topbar-row">
-      <div class="brand"><span class="brand-dot" id="healthDot"></span><h1>鳄鱼云哨</h1><span class="edition" id="editionTag">gator-cloud</span></div>
+      <div class="brand"><span class="brand-dot" id="healthDot"></span><h1>鳄鱼云哨</h1><span class="edition" id="editionTag">gator-cloud</span><span class="edition" style="background:#14532d;color:#bbf7d0;padding:2px 8px;border-radius:8px;font-weight:700">决策驾驶舱版 · 构建 2026-12-23 13:24</span></div>
       <div class="status-group">
         <span class="status-chip num" id="genInfo">快照：加载中…</span>
         <span class="status-chip num" id="ageInfo">年龄：—</span>
@@ -354,8 +354,8 @@ tbody tr:hover{background:rgba(148,163,184,.06)}
     grid.innerHTML=sections.map(fn=>{try{return fn();}catch(e){return `<section class="card col-6 err"><div class="notice err">卡片渲染异常：${esc(e&&e.message||e)}</div></section>`;}}).join('');
     const nav=document.getElementById('sideNav');
     if(nav){const titles=[...grid.querySelectorAll('.card-title')];
-      nav.innerHTML=titles.map((t,i)=>{const card=t.closest('.card');const stale=card.classList.contains('stale-lock')||card.classList.contains('err');
-        return `<button type="button" class="btn ghost" data-nav="${i}">${esc(t.textContent)}${stale?' <span style="color:#f87171">●</span>':''}</button>`;}).join('');
+      nav.innerHTML=titles.map((t,i)=>{const card=t.closest('.card');const stale=card.classList.contains('stale-lock')||card.classList.contains('err');const warn=card.classList.contains('stale-warn');
+        return `<button type="button" class="btn ghost" data-nav="${i}">${esc(t.textContent)}${stale?' <span style="color:#f87171">●</span>':(warn?' <span style="color:#fbbf24">●</span>':'')}</button>`;}).join('');
       nav.querySelectorAll('[data-nav]').forEach(b=>b.addEventListener('click',()=>{
         const t=titles[Number(b.getAttribute('data-nav'))];if(t)t.closest('.card').scrollIntoView({behavior:'smooth',block:'start'});}));}
     grid.querySelectorAll('[data-tidx]').forEach(btn=>btn.addEventListener('click',()=>{activeThemeIdx=Number(btn.getAttribute('data-tidx'))||0;render();}));
