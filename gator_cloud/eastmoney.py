@@ -242,3 +242,20 @@ def da_infosource(url=None):
             "generated_at":d.get("generated_at"),"phase":d.get("phase"),
             "verdict":d.get("verdict"),"themes":d.get("themes"),
             "ai_judgment":d.get("ai_judgment"),"errors":d.get("errors")}
+
+
+def boards(n=15):
+    """行业/概念板块涨幅榜（东财 clist 单页，云端可通；全量分页才挂）。"""
+    out = {}
+    for fs, key in [("m:90+t:2", "industry"), ("m:90+t:3", "concept")]:
+        q = urllib.parse.urlencode({"pn": 1, "pz": n, "po": 1, "np": 1, "fltt": 2,
+            "invt": 2, "fid": "f3", "fs": fs,
+            "fields": "f12,f14,f3,f6,f104,f105,f128,f136"})
+        d = _get(f"/api/qt/clist/get?{q}", attempts=2, base_sleep=0.5, timeout=8)
+        out[key] = [{"code": r.get("f12"), "name": r.get("f14"), "pct": r.get("f3"),
+                     "amount_yi": round((r["f6"] if isinstance(r.get("f6"), (int, float)) else 0) / 1e8, 1),
+                     "up": r.get("f104"), "down": r.get("f105"),
+                     "leader": r.get("f128"), "leader_pct": r.get("f136")}
+                    for r in (d.get("data") or {}).get("diff") or []]
+    return {"source": "eastmoney push2 clist 板块", "as_of": _now(),
+            "scope": "行业/概念板块涨幅榜", **out}
