@@ -147,8 +147,17 @@ class H(BaseHTTPRequestHandler):
                 sim.init_schema(); sim.ensure_accounts()
                 self._json(sim.account_payload())
             elif p == "/api/quote":
+                from .sources import quotes_multi
                 codes = (parse_qs(u.query).get("codes") or [""])[0].split(",")
-                self._json({"ok": True, "src": "eastmoney", "quotes": em.quotes(codes)})
+                self._json(dict({"ok": True}, **quotes_multi(codes)))
+            elif p == "/api/snapshot":
+                self._json({"generated_at": em._now(),
+                            "indices": cached("idx", 15, em.indices),
+                            "breadth": cached("br", 120, em.breadth),
+                            "limit_up": cached("zt", 120, lambda: em.limit_pool("ZT")),
+                            "limit_down": cached("dt", 120, lambda: em.limit_pool("DT")),
+                            "pick": cached("gain", 60, lambda: em.gainers(30)),
+                            "da": cached("da", 120, em.da_infosource)})
             elif p == "/health":
                 self._json({"ok": True, "edition": "cloud-eastmoney", "as_of": em._now()})
             else:
