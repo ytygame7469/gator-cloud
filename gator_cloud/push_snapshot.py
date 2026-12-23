@@ -129,6 +129,31 @@ def snapshot():
     return snap
 
 
+INTRADAY_SECTION = """
+<section id="gator-intraday" style="max-width:1680px;margin:14px auto;padding:14px;background:#0f172a;color:#e2e8f0;border:1px solid #1e293b;border-radius:12px;font-family:system-ui">
+<h2 style="margin:0 0 8px;font-size:16px">云哨区 · 分时走势与量能 / 板块榜</h2>
+<div id="gator-intraday-body">加载云哨快照…</div>
+<script>
+fetch('gator_snapshot.json?t='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(s=>{
+  const ser=(s.intraday||{}).series||{}, vc=s.volume_compare||{}, bd=s.boards||{};
+  const picks=[['000001','#f87171','上证'],['399006','#38bdf8','创业板'],['000688','#facc15','科创50']].filter(([c])=>ser[c]&&ser[c].points.length>1);
+  let lo=1e9,hi=-1e9;const norm=picks.map(([c,col,lb])=>{const pts=ser[c].points,base=pts[0].price;
+    const vals=pts.map(x=>(x.price/base-1)*100);vals.forEach(v=>{lo=Math.min(lo,v);hi=Math.max(hi,v)});return{col,lb,pts,vals}});
+  if(hi-lo<0.2){hi+=0.1;lo-=0.1}
+  const W=900,H=200,P=8,X=i=>P+i/(Math.max(...norm.map(n=>n.vals.length))-1)*(W-2*P),Y=v=>H-P-(v-lo)/(hi-lo)*(H-2*P);
+  let h='<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:auto;display:block">';
+  if(lo<0&&hi>0)h+='<line x1="'+P+'" x2="'+(W-P)+'" y1="'+Y(0)+'" y2="'+Y(0)+'" stroke="#475569" stroke-dasharray="4 4"/>';
+  h+=norm.map(n=>'<polyline fill="none" stroke="'+n.col+'" stroke-width="2" points="'+n.vals.map((v,i)=>X(i).toFixed(1)+','+Y(v).toFixed(1)).join(' ')+'"/>').join('')+'</svg>';
+  h+='<div style="display:flex;gap:14px;flex-wrap:wrap;font-size:12px">'+norm.map(n=>{const last=n.pts[n.pts.length-1];
+    return '<span><i style="display:inline-block;width:14px;height:3px;background:'+n.col+'"></i> '+n.lb+' '+last.price.toFixed(2)+' ('+last.t+')</span>'}).join('')+'</div>';
+  if(!vc.error&&vc.verdict)h+='<p style="font-size:13px">量能：今日累计 <b>'+Math.round(vc.today_amount_yi)+'亿</b> vs 昨日同时刻('+vc.at+') <b>'+Math.round(vc.yesterday_amount_yi)+'亿</b>，<b>'+vc.verdict+' '+vc.pct_change+'%</b> <span style="color:#94a3b8">'+(vc.scope||'')+'</span></p>';
+  const ind=(bd.industry||[]).slice(0,8),con=(bd.concept||[]).slice(0,8);
+  if(ind.length)h+='<p style="font-size:13px">行业榜：'+ind.map(r=>r.name+' '+(r.pct>0?'+':'')+r.pct+'%').join(' · ')+'<br>概念榜：'+con.map(r=>r.name+' '+(r.pct>0?'+':'')+r.pct+'%').join(' · ')+'<br><span style="color:#94a3b8">板块 as_of '+(bd.as_of||'—')+(bd.stale?'（缓存stale）':'')+' · 快照 '+(s.generated_at||'')+'</span></p>';
+  document.getElementById('gator-intraday-body').innerHTML=h;
+}).catch(e=>{document.getElementById('gator-intraday-body').textContent='云哨快照加载失败：'+e});
+</script></section>
+"""
+
 def push(snap, page_path=None):
     """分块写入（快照含分时后超命令行长度上限，Gemini P0 实锤）：b64 切 24KB 逐块 append。"""
     helper = os.environ.get("DAYTONA_HELPER",
@@ -143,10 +168,30 @@ def push(snap, page_path=None):
             run(f"printf %s '{b64[i:i+24000]}' >> {dest}.b64")
         run(f"base64 -d {dest}.b64 > {dest}.tmp && mv {dest}.tmp {dest} && rm -f {dest}.b64")
     write_file(json.dumps(snap, ensure_ascii=False).encode(), "/root/gator_snapshot.json")
-    page_src = page_path or PAGE_FILE
-    if os.path.exists(page_src):
-        with open(page_src, "rb") as fh:
-            write_file(fh.read(), "/root/gator_snapshot.html")
+    # 主页换复刻页完整结构（Yue 定全量融入），云哨分时/量能/板块作为区注入
+    replica = os.path.expanduser("~/workspace/compass-v9-replica")
+    idx = os.path.join(replica, "index.html")
+    if os.path.exists(idx):
+        html = open(idx, encoding="utf-8").read()
+        stamp = ('<div style="position:fixed;top:6px;right:10px;z-index:999;background:#14532d;'
+                 'color:#bbf7d0;padding:3px 10px;border-radius:8px;font-weight:700;font-size:12px">'
+                 '鳄鱼云哨 · 罗盘V9全量融入版 · 构建 2026-12-23</div>')
+        extra = stamp + INTRADAY_SECTION
+        html = html.replace("</body>", extra + "</body>", 1) if "</body>" in html else html + extra
+        write_file(html.encode(), "/root/gator_snapshot.html")
+        run("mkdir -p /root/replica")
+        for name in ("data.json", "etf-monitor.html", "emo.html", "etf_data.json", "emo_data.json"):
+            fp = os.path.join(replica, name)
+            if os.path.exists(fp):
+                write_file(open(fp, "rb").read(), f"/root/replica/{name}")
+    else:
+        page_src = page_path or PAGE_FILE
+        if os.path.exists(page_src):
+            with open(page_src, "rb") as fh:
+                write_file(fh.read(), "/root/gator_snapshot.html")
+    srv = os.path.join(os.path.dirname(os.path.abspath(__file__)), "server.py")
+    if os.path.exists(srv):
+        write_file(open(srv, "rb").read(), "/root/gator-cloud/gator_cloud/server.py")
     out = run("cp /root/gator_snapshot.html /root/gator-cloud/gator_cloud/snapshot_page.html 2>/dev/null || true; "
               "curl -s --max-time 5 http://127.0.0.1:8645/health >/dev/null || "
               "(cd /root/gator-cloud && setsid python3 -m gator_cloud.server --port 8645 "
