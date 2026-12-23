@@ -97,26 +97,31 @@ def sina_breadth(max_pages=80, workers=4, batch=16):
                     _time.sleep(0.5 * (2 ** rnd))
         raise RuntimeError(f"sina page {page} failed: {type(last).__name__}")
 
-    seen, rows, ended, page = set(), [], False, 1
-    while page <= max_pages and not ended:
-        pages = list(range(page, min(page + batch, max_pages + 1)))
+    # 先拿预期总数定页数：盘中某页偶发返回空/短页（限流）不能误判自然末页，
+    # 非末页短页必须重试，仍短才判失败（2026-12-23 实测 5300/5583 提前结束）。
+    exp = expected_count()
+    total_pages = min(max_pages, (exp + 99) // 100) if exp else max_pages
+    seen, rows, ended = set(), [], False
+    for start in range(1, total_pages + 1, batch):
+        pages = list(range(start, min(start + batch, total_pages + 1)))
         with ThreadPoolExecutor(max_workers=workers) as ex:
             results = list(ex.map(fetch, pages))
         for p, items in zip(pages, results):
-            if not items:
+            tries = 0
+            while len(items) < 100 and p < total_pages and tries < 4:
+                tries += 1
+                _time.sleep(0.6 * tries)
+                items = fetch(p)
+            if len(items) < 100 and p < total_pages:
+                raise RuntimeError(f"sina breadth incomplete: page {p} short ({len(items)}) after retries")
+            if p == total_pages:
                 ended = True
-                break
             for it in items:
                 sym = str(it.get("symbol") or it.get("code") or "").strip().lower()
                 if not sym or sym in seen:
                     continue
                 seen.add(sym)
                 rows.append(it)
-            if len(items) < 100:
-                ended = True
-                break
-        page += batch
-    exp = expected_count()
     min_rows = max(5000, (exp or 0) - 20) if exp else 5000
     if not ended:
         raise RuntimeError(f"sina breadth incomplete: no natural end within {max_pages} pages (rows={len(rows)}, expected={exp})")
