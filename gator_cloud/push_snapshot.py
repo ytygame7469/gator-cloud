@@ -8,7 +8,7 @@
 import base64, json, os, subprocess, sys
 sys.path.insert(0, os.path.expanduser("~/workspace/gator-cloud"))
 from gator_cloud import eastmoney as em
-from gator_cloud.sources import quotes_multi
+from gator_cloud.sources import quotes_multi, indices_multi
 from gator_cloud.private_cfg import load_watchlist
 
 SANDBOX = os.environ.get("GATOR_DAYTONA_SANDBOX", "6aea2a0e-11d0-4e33-b32f-789e7d18eed3")
@@ -36,7 +36,7 @@ def snapshot():
                     "source": source, "scope": scope}
     from concurrent.futures import ThreadPoolExecutor
     jobs = {
-        "indices": (em.indices, "eastmoney push2 ulist", "六指数"),
+        "indices": (indices_multi, "eastmoney push2 ulist", "六指数"),
         "breadth": (em.breadth, "eastmoney push2 clist", "沪深北三市含ST"),
         "limit_up": (lambda: em.limit_pool("ZT"), "eastmoney push2ex ZTPool", "涨停池(沪深北含ST)"),
         "limit_down": (lambda: em.limit_pool("DT"), "eastmoney push2ex DTPool", "跌停池(沪深北含ST)"),
