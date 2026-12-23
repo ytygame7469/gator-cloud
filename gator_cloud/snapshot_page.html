@@ -144,6 +144,19 @@ pre{white-space:pre-wrap;word-break:break-word;margin:6px 0 0;font-size:12px;col
     h += '<div class="kv mut" style="margin-top:8px">成交额(亿)：'+num(s.amount_yi)+
          (s.partial?' · <span class="up">partial</span>':'')+
          (s.fallback_from?' · 东财断连→新浪兜底':'')+'</div>';
+    if(s.distribution && s.distribution.length){
+      var mx = Math.max.apply(null, s.distribution.map(function(d){return d.count;})) || 1;
+      h += '<div style="margin-top:10px">';
+      s.distribution.forEach(function(d){
+        var neg = d.label.indexOf('-')===0 || d.label.indexOf('<')===0;
+        h += '<div style="display:flex;align-items:center;gap:6px;font-size:11px;margin:2px 0">'+
+          '<span style="width:52px;text-align:right" class="mut">'+esc(d.label)+'</span>'+
+          '<span style="flex:1;background:var(--card2);border-radius:3px;height:10px;overflow:hidden">'+
+          '<span style="display:block;height:10px;width:'+Math.round(d.count/mx*100)+'%;background:'+(neg?'var(--dn)':'var(--up)')+'"></span></span>'+
+          '<span style="width:44px">'+esc(d.count)+'</span></div>';
+      });
+      h += '</div>';
+    }
     h += staleNote;
     if(s.stale && !(s.error===undefined) && s.error) h += '<div class="notice err">'+esc(s.error)+'</div>';
     return h+'</div>';
@@ -175,6 +188,34 @@ pre{white-space:pre-wrap;word-break:break-word;margin:6px 0 0;font-size:12px;col
         '</td><td>'+num(r.amount_yi)+'</td><td>'+num(r.turnover)+'</td></tr>';
     });
     return h+'</tbody></table></div></div>';
+  }
+
+  function cardTopAmount(s){
+    var h = '<div class="card"><h2>成交额 TOP20</h2>'+meta(s);
+    var rows = s.top_amount||[];
+    if(!rows.length) return h+'<div class="mut">暂无数据</div></div>';
+    h += '<div class="tr-scroll"><table><thead><tr><th>名称</th><th>代码</th><th>现价</th><th>涨幅</th><th>成交额(亿)</th></tr></thead><tbody>';
+    rows.forEach(function(r){
+      h += '<tr><td>'+esc(r.name)+'</td><td class="code">'+esc(r.code)+'</td><td>'+num(r.price)+
+        '</td><td class="'+clsPct(r.pct)+'">'+(Number(r.pct)>0?'+':'')+num(r.pct)+'%</td><td>'+num(r.amount_yi)+'</td></tr>';
+    });
+    return h+'</tbody></table></div></div>';
+  }
+
+  function cardBoards(s){
+    var h = '<div class="card"><h2>板块涨幅榜</h2>'+meta(s);
+    if(s.error) return h+errBlock(s)+'</div>';
+    [['industry','行业'],['concept','概念']].forEach(function(pair){
+      var rows = s[pair[0]]||[];
+      h += '<div class="kv mut" style="margin-top:6px">'+pair[1]+'</div>';
+      h += '<div class="tr-scroll"><table><thead><tr><th>板块</th><th>涨幅</th><th>涨/跌家</th><th>领涨</th></tr></thead><tbody>';
+      rows.slice(0,10).forEach(function(r){
+        h += '<tr><td>'+esc(r.name)+'</td><td class="'+clsPct(r.pct)+'">'+(Number(r.pct)>0?'+':'')+num(r.pct)+
+          '%</td><td>'+esc(r.up==null?'—':r.up)+'/'+esc(r.down==null?'—':r.down)+'</td><td>'+esc(r.leader||'—')+'</td></tr>';
+      });
+      h += '</tbody></table></div>';
+    });
+    return h+'</div>';
   }
 
   function cardDA(s){
@@ -236,6 +277,8 @@ pre{white-space:pre-wrap;word-break:break-word;margin:6px 0 0;font-size:12px;col
     safeCard(function(){ return cardPool('涨停池', s.limit_up||{}); });
     safeCard(function(){ return cardPool('跌停池', s.limit_down||{}); });
     safeCard(function(){ return cardPick(s.pick||{}); });
+    safeCard(function(){ return cardTopAmount(s.breadth||{}); });
+    safeCard(function(){ return cardBoards(s.boards||{}); });
     safeCard(function(){ return cardDA(s.da||{}); });
     safeCard(function(){ return cardWatch(s.watch_quotes||{}); });
     grid.innerHTML = parts.join('');
