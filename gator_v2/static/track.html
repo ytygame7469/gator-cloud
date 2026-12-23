@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>候选池跟踪 · 鳄鱼派盯盘 {{VER}}</title>
+<style>
+  :root{--bg:#0b0e14;--panel:#141a24;--panel2:#1b2330;--line:#263043;--txt:#dce3ec;
+    --dim:#7e8898;--up:#ff4d4f;--down:#22c55e;--flat:#9aa4b2;--gold:#e8b339;--blue:#4d9fff;--fg:var(--txt)}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--txt);font:13px/1.5 "Segoe UI",system-ui,sans-serif;padding:14px 18px}
+  header{display:flex;align-items:baseline;gap:14px;margin-bottom:12px;flex-wrap:wrap}
+  h1{font-size:18px;color:var(--gold)}
+  .ts{color:var(--dim);font-size:11px}
+  .num{font-variant-numeric:tabular-nums}
+  a{color:var(--blue);text-decoration:none;font-size:12px}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:12px}
+  .hint{font-size:10px;color:var(--dim);line-height:1.7}
+  .badge{display:inline-block;font-size:10px;border:1px solid;border-radius:4px;padding:0 6px}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:baseline}
+  .chip{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:2px 8px;font-size:11px}
+  table{border-collapse:collapse;width:100%}
+  td,th{padding:5px 7px;text-align:left;border-bottom:1px dashed var(--line);font-size:12px;vertical-align:top}
+  th{color:var(--dim);font-weight:400;font-size:11px;white-space:nowrap}
+  .st{font-weight:700}
+  .st-confirmed{color:var(--up)}
+  .st-degraded{color:var(--gold)}
+  .st-watching{color:var(--blue)}
+  .st-failed{color:var(--down)}
+  .st-expired{color:var(--dim)}
+  .sig-card{background:linear-gradient(180deg,var(--panel),var(--panel2));
+    border:1px solid rgba(255,77,79,.55);border-radius:12px;padding:14px 16px;margin-bottom:12px}
+  .ok{color:var(--up);font-weight:700}
+  .no{color:var(--down)}
+  .dim{color:var(--dim)}
+  .ck{font-size:10.5px;color:var(--dim)}
+  .ck .y{color:var(--up)}
+  .ck .n{color:var(--down)}
+</style>
+</head>
+<body>
+<header>
+  <h1>🎯 候选池跟踪</h1>
+  <span class="ts" id="page_date">数据日期 --</span>
+  <span class="ts" id="data_src"></span>
+  <span class="ts">入选即跟踪 · 竞价 10s / 盘中 60s · <b style="color:var(--gold)">14:30 定点出信号</b></span>
+  <span style="flex:1"></span>
+  <span class="ts" id="note"></span>
+  <a href="/account">模拟账户 →</a>
+  <a href="/position">持仓跟踪 →</a>
+  <a href="/auction">集合竞价 →</a>
+  <a href="/track">候选池</a>
+  <a href="/hero">主线引擎 →</a>
+  <a href="/theme">主线跟踪 →</a><a href="/pick">选股跟踪</a><a href="/mainline">主线结构</a>
+  <a href="/">← 返回主盯盘</a>
+</header>
+
+<div id="body"><div class="panel hint">加载中…</div></div>
+
+<script>
+const $=id=>document.getElementById(id);
+// 8644 影子服务对 /api/data 做了真算指标补齐（只补 None、不覆盖真值）；
+// 8643 页面优先取 8644（CORS 已开），取不到再回落到同源 /api/data。
+async function apiData(){
+  const urls = location.port==='8644' ? ['/api/data'] : ['http://127.0.0.1:8644/api/data','/api/data'];
+  for(const u of urls){
+    try{ const r=await fetch(u,{cache:'no-store'}); if(r.ok) return await r.json(); }catch(e){}
+  }
+  throw new Error('8644/8643 /api/data 均不可达');
+}
+const pct=(v)=>v==null?'--':(v>0?'+':'')+Number(v).toFixed(2)+'%';
+const pcol=(v)=>v==null?'var(--dim)':(v>0?'var(--up)':v<0?'var(--down)':'var(--flat)');
+const TAGCOL={'当日买':'#ff4d4f','次日买':'#ff9f43','涨停票':'#c084fc'};
+const STLAB={'confirmed':'可买','degraded':'降级','watching':'跟踪中','failed':'已失效','expired':'已过期'};
+// TICK 主力行为配色：good 红（买盘强）/ warn 橙 / high 绿（砸盘撤离）/ info 灰
+const TKC={good:'var(--up)',warn:'#ff9f43',high:'var(--down)',info:'var(--dim)'};
+
+/* TICK 内联块：候选池每只票都带内外盘判定（辅进程 3s 采样）。
+   选股不能只看「价格到位没有」，还要看「有没有人真在主动买」——
+   同样的形态，主动买占比 78% 和主动卖 100% 是两回事。 */
+function tkInline(tk){
+  if(!tk||!tk.tag) return '';
+  const c=TKC[tk.lvl]||'var(--dim)';
+  const w1=tk.w1||{};
+  let s=`<div style="margin-top:2px;font-size:10px">
+    <span class="dim">TICK</span> <b style="color:${c}">${tk.tag}</b>`;
+  if(tk.ratio!=null) s+=` <span class="dim">买${(tk.ratio*100).toFixed(0)}%</span>`;
+  if(w1.net!=null) s+=` <span style="color:${w1.net>=0?'var(--up)':'var(--down)'}">净${w1.net>0?'+':''}${Number(w1.net).toFixed(0)}</span>`;
+  s+=`</div>`;
+  if(tk.seal){
+    const sl=tk.seal;
+    s+=`<div style="font-size:10px;color:${TKC[sl.lvl]||'var(--dim)'}" title="${sl.note||''}">
+      封单${Number(sl.seal).toFixed(0)}手${sl.chg!=null?` ${sl.chg>0?'+':''}${sl.chg.toFixed(0)}%`:''} · ${sl.verdict}</div>`;
+  }
+  // 全天累计（只给一行摘要，明细在持仓页）
+  if(tk.cum && tk.cum.ratio!=null){
+    const cu=tk.cum;
+    s+=`<div style="font-size:10px" class="dim">全天累计 买${(cu.ratio*100).toFixed(0)}%
+      <span style="color:${cu.net>=0?'var(--up)':'var(--down)'}">净${cu.net>0?'+':''}${Number(cu.net).toFixed(0)}</span>`;
+    // 累计占比趋势：样本跨度照实标（早盘点少时引擎降级成「最新 vs 最早」，
+    // 跨度可能只有几分钟，不能当成 30 分钟趋势读）
+    if(cu.ratio_trend!=null){
+      const tc=cu.ratio_trend>=0?'var(--up)':'var(--down)';
+      const short=cu.ratio_base!=null&&cu.ratio_base<10;
+      s+=` <span style="color:${tc};${short?'opacity:.62':''}">${cu.ratio_trend>0?'+':''}${cu.ratio_trend}pt${cu.ratio_base!=null?`/${cu.ratio_base}分`:''}</span>`;
+    }
+    s+=`</div>`;
+  }
+  // 异动：急拉/急跌 必须显眼，选股跟踪最怕错过这个
+  if(tk.surge){
+    const sc=TKC[tk.surge.lvl]||'var(--dim)';
+    s+=`<div style="font-size:10px;font-weight:700;color:${sc}" title="${tk.surge.note||''}">
+      ${tk.surge.lvl==='high'?'▼':tk.surge.lvl==='good'?'▲':'◆'} ${tk.surge.tag}
+      ${tk.surge.chg>0?'+':''}${tk.surge.chg}% / ${Number(tk.surge.dur).toFixed(0)}秒</div>`;
+  }
+  // 累计vs窗口背离
+  if(tk.diverge){
+    s+=`<div style="font-size:10px;color:${TKC[tk.diverge.lvl]||'var(--dim)'}" title="${tk.diverge.note||''}">⚡${tk.diverge.tag}</div>`;
+  }
+  return s;
+}
+
+function sigBlock(m){
+  const s=m.signal;
+  if(!s){
+    const hm=m.hm||'';
+    return `<div class="panel" style="border:1px solid rgba(232,179,57,.45)">
+      <div class="row" style="align-items:center">
+        <span style="font-weight:700;color:var(--gold)">14:30 定点信号</span>
+        <span class="chip">未到点 · 当前 ${hm}</span>
+        <span class="ts">当日买必须在 <b style="color:var(--up)">14:30 后</b>确认不回落才有效；
+          盘中只跟踪，不下买入结论</span>
+      </div></div>`;
+  }
+  const rows=(arr,cls,lab,empty)=> arr&&arr.length
+    ? arr.map(r=>`<div class="ck" style="font-size:12px;padding:3px 0;border-bottom:1px dashed var(--line)">
+        <b class="${cls}">${r.name}</b><span class="dim"> ${r.code}·${r.hy||''}</span>
+        <span class="badge" style="color:${TAGCOL[r.tag]||'var(--dim)'};border-color:${TAGCOL[r.tag]||'var(--dim)'};margin-left:6px">${r.tag}</span>
+        <span class="num" style="margin-left:8px;color:${pcol(r.pct)}">${pct(r.pct)}</span>
+        <span class="num dim"> 现价${r.price??'--'} 均价${r.vwap??'--'} 量比${r.vr??'--'}</span>
+        <div class="dim" style="font-size:10.5px;margin:2px 0 0 0">${r.note||''}</div>
+    </div>`).join('')
+    : `<div class="hint">${empty}</div>`;
+  // 跨日残留：signal 是从 tracklist.json 恢复的，14:30 未到之前仍是**上一交易日**那一份。
+  // 不标注就会被当成「今天的信号已出」（早盘最容易误读）。
+  const _today=(()=>{const d=new Date();return `${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}`})();
+  const stale = !!s.date && s.date !== _today;
+  const sTag = stale
+    ? `<span class="badge" style="color:var(--gold);border-color:var(--gold)">上一交易日 ${s.date.slice(4,6)}-${s.date.slice(6)} ${s.hm} · 今日未出</span>`
+    : `<span class="chip">${s.hm}</span>`;
+  return `<div class="sig-card"${stale?' style="opacity:.72"':''}>
+    <div class="row" style="align-items:center">
+      <span style="font-weight:700;font-size:15px;color:var(--up)">14:30 定点信号</span>
+      ${sTag}
+      <span class="ts">${s.verdict||''}</span>
+    </div>
+    ${stale?'<div class="ts" style="color:var(--gold);margin:4px 0">以下为上一交易日的结案记录，仅供对照；今日 14:30 会重新出。</div>':''}
+    ${s.env_block?`<div class="ts" style="color:var(--gold);margin:6px 0">⚠ ${s.env_block}</div>`:''}
+    <div style="margin-top:8px"><div class="ts" style="color:var(--up);font-weight:700">▸ 现在可以买（${(s.confirmed||[]).length}）</div>
+      ${rows(s.confirmed,'ok','',"无——条件未共振，宁可不做")}</div>
+    ${(s.degraded||[]).length?`<div style="margin-top:8px"><div class="ts" style="color:var(--gold);font-weight:700">▸ 条件满足但环境不利（降级·${s.degraded.length}）</div>
+      ${rows(s.degraded,'','',"")}</div>`:''}
+    ${(s.failed||[]).length?`<div style="margin-top:8px"><div class="ts" style="color:var(--down);font-weight:700">▸ 已失效/过期（${s.failed.length}）</div>
+      ${rows(s.failed,'no','',"")}</div>`:''}
+  </div>`;
+}
+
+function auctionBlock(m){
+  const arr=(m.items||[]).filter(r=>r.auction&&r.auction.gap!=null);
+  if(!arr.length) return '';
+  arr.sort((a,b)=>b.auction.gap-a.auction.gap);
+  const gcol={'强抢':'var(--up)','积极':'#ff9f43','正常':'var(--txt)','清淡':'var(--dim)','无效':'var(--down)'};
+  return `<div class="panel" style="border:1px solid rgba(77,159,255,.4)">
+    <div class="row" style="align-items:center">
+      <span style="font-weight:700;color:var(--blue)">竞价跟踪</span>
+      <span class="chip">${arr[0].auction.hm||''}</span>
+      ${arr[0].auction.fake?'<span class="badge" style="color:var(--gold);border-color:var(--gold)">假单期 9:15-9:20 只观察</span>':
+        '<span class="badge" style="color:var(--up);border-color:var(--up)">真实口径 9:20 后</span>'}
+      <span class="ts">高开幅度 + 竞价额分档（基准=入选日成交额，绝对下限1500万）</span>
+    </div>
+    <table style="margin-top:6px"><tr><th>标的</th><th>档位</th><th>高开</th><th>竞价额</th><th>评级</th><th>说明</th></tr>
+    ${arr.map(r=>`<tr>
+      <td><b>${r.name}</b><span class="dim ts"> ${r.code}</span></td>
+      <td><span class="badge" style="color:${TAGCOL[r.tag]||'var(--dim)'};border-color:${TAGCOL[r.tag]||'var(--dim)'}">${r.tag}</span></td>
+      <td class="num" style="color:${pcol(r.auction.gap)};font-weight:700">${pct(r.auction.gap)}</td>
+      <td class="num">${r.auction.amt_yi??'--'}亿</td>
+      <td class="num" style="color:${gcol[r.auction.grade]||'var(--dim)'};font-weight:700">${r.auction.grade||'--'}</td>
+      <td class="dim ts">${r.auction.note||''}</td></tr>`).join('')}
+    </table></div>`;
+}
+
+function trackTable(m){
+  const arr=m.items||[];
+  if(!arr.length) return `<div class="panel hint">跟踪清单为空 —— 等主线引擎选出候选（m27 每轮扫描后自动同步到这里）</div>`;
+  const ck=(r)=>{
+    const c=r.checks||[];
+    if(!c.length) return '';
+    return `<div class="ck">`+c.map(x=>`<span class="${x.ok?'y':'n'}">${x.ok?'✓':'✗'}</span>${x.label}`).join('　')+`</div>`;
+  };
+  return `<div class="panel">
+    <div class="row" style="align-items:center">
+      <span style="font-weight:700">跟踪清单</span>
+      <span class="chip">共 <b class="num">${arr.length}</b> 只</span>
+      <span class="ts">状态单向流转：失效一旦成立当天不再复活（防"破位后又拉回"骗人回场）；<b style="color:var(--gold)">失效只冻结判定，价格与 TICK 仍在实时刷新</b></span>
+    </div>
+    <table style="margin-top:6px">
+      <tr><th>状态</th><th>标的</th><th>入选</th><th>入选时</th><th>实时</th><th>结论 / 判定明细</th></tr>
+      ${arr.map(r=>{
+        const L=r.last||{};
+        return `<tr>
+          <td><span class="st st-${r.state}">${STLAB[r.state]||r.state}</span>
+            <div class="dim" style="font-size:9.5px">${r.state_hm||''}</div></td>
+          <td><b>${r.name||''}</b>
+            <div class="dim" style="font-size:9.5px">${r.code} · ${r.hy||'--'}</div></td>
+          <td><span class="badge" style="color:${TAGCOL[r.tag]||'var(--dim)'};border-color:${TAGCOL[r.tag]||'var(--dim)'}">${r.tag}</span>
+            <div class="num" style="font-size:10.5px;color:var(--gold)">${r.score}分</div></td>
+          <td class="num" style="font-size:10.5px">
+            <div>价${r.pick_price??'--'} <span style="color:${pcol(r.pick_pct)}">${pct(r.pick_pct)}</span></div>
+            <div class="dim">位${r.pos60??'--'}% 距5日线 ${pct(r.vs_ma5)} 量比${r.vr??'--'}</div>
+            <div class="dim">${r.pick_date||''}</div></td>
+          <td class="num" style="font-size:10.5px">
+            <div style="color:${pcol(L.pct)};font-weight:700">${L.price??'--'} <span style="font-size:10px">${pct(L.pct)}</span>
+              <span style="font-size:9px;font-weight:400;opacity:.5" title="行情时点：失效票也照常实时刷新">${L.hm||''}</span></div>
+            <div class="dim">均价${L.vwap??'--'} 量比${L.vr??'--'}</div>
+            <div class="dim">高${L.high??'--'} 低${L.low??'--'} 额${L.amt_yi??'--'}亿</div>
+            ${tkInline(r.tick)}</td>
+          <td style="font-size:11px">${r.state_note||''}${ck(r)}
+            ${r.buy_rule?`<div class="dim" style="font-size:10px">买点：${r.buy_rule}</div>`:''}</td>
+        </tr>`;}).join('')}
+    </table></div>`;
+}
+
+function render(d){
+  const m=(d.modules||{}).m28;
+  if(!m){ $('body').innerHTML='<div class="panel hint">候选池跟踪模块启动中…</div>'; return; }
+  const _now=new Date(), _ymd=`${_now.getFullYear()}-${String(_now.getMonth()+1).padStart(2,'0')}-${String(_now.getDate()).padStart(2,'0')}`;
+  const _stamp=d.r3?.collected_at||((m.date||_ymd)+' '+(m.hm||''));
+  $('page_date').textContent='数据日期 '+_stamp;
+  $('data_src').textContent='源 '+(d.r3?.source?'8644 代理(8643 /api/data)+quote_metrics(通达信.day)':'8643 /api/data')
+    +(m.metric_enriched?` · 补齐指标 ${m.metric_filled||0} 只`: '');
+  $('note').textContent=m.note||'';
+  const e=m.env||{}, st=m.stat||{};
+  let html='';
+  html+=`<div class="panel" style="padding:8px 14px">
+    <div class="row" style="align-items:center">
+      <span class="ts">环境</span>
+      <span class="chip">温度 <b class="num" style="color:${(e.temp||0)<30?'var(--down)':'var(--txt)'}">${e.temp??'--'}</b> ${e.rating||''}</span>
+      <span class="chip">跌停 <b class="num">${e.ld??'--'}</b></span>
+      <span class="chip">跌超5% <b class="num">${e.dn5??'--'}</b></span>
+      <span class="chip">量能 <b class="num">${e.vol_grade||'--'}</b></span>
+      <span style="flex:1"></span>
+      <span class="ts">跟踪中 <b class="num" style="color:var(--blue)">${st.watching||0}</b> ·
+        可买 <b class="num" style="color:var(--up)">${st.confirmed||0}</b> ·
+        降级 <b class="num" style="color:var(--gold)">${st.degraded||0}</b> ·
+        失效 <b class="num" style="color:var(--down)">${(st.failed||0)+(st.expired||0)}</b></span>
+    </div></div>`;
+  html+=sigBlock(m);
+  html+=auctionBlock(m);
+  html+=trackTable(m);
+  html+=`<div class="panel"><div class="hint">
+    <b style="color:var(--gold)">⚠ 跟踪纪律</b><br>
+    1. <b>当日买</b>：14:30 定点复核，必须站上均价线 + 距日高≤3% + 未破入选日低点 + 量比0.8~4 + 涨幅≤7%；<b style="color:var(--up)">14:30 前的信号一律不算</b>。<br>
+    2. <b>次日买</b>：低开不破入选日低点可直接确认；高开须站上/回踩不破 5 日线。<br>
+    3. <b>涨停票</b>：次日竞价高开≥3% 才算接力成立，低开等回封，回封失败即放弃。<br>
+    4. <b>环境否决</b>：温度&lt;30 分 / 跌停≥20 家 / 量能萎缩至昨日70%以下 → 全部信号降级为观察；跌停≥40 家或跌超5%≥300 家 → 全部失效。<br>
+    5. <b>失效锁定</b>：跌破入选日低点即判失效，当天不再复活，不要用"拉回来了"说服自己。<br>
+    6. <b style="color:var(--blue)">TICK 主力行为</b>（3 秒采样内外盘）：<b style="color:var(--up)">主力扫货</b>=主动买占比≥65%且价涨，可加分；<b style="color:var(--down)">主动砸盘</b>/<b style="color:#ff9f43">承接受阻</b>（买盘大但价格上不去＝上方派发）会算作一条不通过——<b>形态再好，主力在卖就不追</b>。<br>
+    7. <b style="color:var(--gold)">封板票看封单变化</b>：<b>死封稳定</b>＝封单厚且波动&lt;5%（强封）；<b style="color:var(--down)">封单撤离</b>＝封单大降但主动卖没增，是<b>大单自己撤走</b>（最危险）；<b style="color:#ff9f43">封单被砸</b>＝封单降且主动卖同步放大，属真实抛压。只看封单多少分不出这两种，必须对照内盘。<br>
+    8. 本页面仅为纪律执行辅助，<b>不构成投资建议</b>；数据来源通达信 + 腾讯行情。
+  </div></div>`;
+  $('body').innerHTML=html;
+}
+
+async function tick(){
+  try{
+    const d=await apiData();
+    render(d);
+  }catch(e){
+    $('body').innerHTML='<div class="panel hint">获取数据失败：'+e.message+'</div>';
+  }
+}
+tick();
+setInterval(tick, 15000);
+</script>
+</body>
+</html>

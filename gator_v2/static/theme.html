@@ -1,0 +1,652 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>主线跟踪 · 鳄鱼派盯盘 {{VER}}</title>
+<style>
+  :root{--bg:#0b0e14;--panel:#141a24;--panel2:#1b2330;--line:#263043;--txt:#dce3ec;
+    --dim:#7e8898;--up:#ff4d4f;--down:#22c55e;--flat:#9aa4b2;--gold:#e8b339;--blue:#4d9fff;
+    --warn:#ff9f43;--cyan:#3ddbd9;--purple:#b48bff}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--txt);font:13px/1.5 "Segoe UI",system-ui,sans-serif;padding:14px 18px}
+  header{display:flex;align-items:baseline;gap:14px;margin-bottom:12px;flex-wrap:wrap}
+  h1{font-size:18px;color:var(--gold)}
+  .ts{color:var(--dim);font-size:11px}
+  .num{font-variant-numeric:tabular-nums}
+  a{color:var(--blue);text-decoration:none;font-size:12px}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:12px}
+  .panel h2{font-size:13px;color:var(--gold);font-weight:600;margin-bottom:8px;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+  .panel h2 .sub{font-size:10.5px;color:var(--dim);font-weight:400}
+  .hint{font-size:10.5px;color:var(--dim);line-height:1.85}
+  .hint b{color:var(--txt)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(98px,1fr));gap:8px}
+  .cell{background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:7px 9px}
+  .cell .k{font-size:10px;color:var(--dim);white-space:nowrap}
+  .cell .v{font-size:19px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.25}
+  .cell .s{font-size:9.5px;color:var(--dim)}
+  table{border-collapse:collapse;width:100%}
+  td,th{padding:5px 7px;text-align:left;border-bottom:1px dashed var(--line);font-size:11.5px;
+    white-space:nowrap;vertical-align:top}
+  th{color:var(--dim);font-weight:400;font-size:10.5px;position:sticky;top:0;background:var(--panel)}
+  tbody tr:hover{background:rgba(77,159,255,.07)}
+  .up{color:var(--up)}.down{color:var(--down)}.dim{color:var(--dim)}.gold{color:var(--gold)}
+  .cyan{color:var(--cyan)}.warn{color:var(--warn)}.purple{color:var(--purple)}
+  .tag{display:inline-block;font-size:9.5px;border:1px solid;border-radius:4px;padding:0 5px;white-space:nowrap}
+  .st-sig{color:#fff;border-color:rgba(255,77,79,.9);background:rgba(255,77,79,.35);font-weight:700}
+  .st-ok{color:#ffd479;border-color:rgba(232,179,57,.75);background:rgba(232,179,57,.20)}
+  .st-up{color:#8ec9ff;border-color:rgba(77,159,255,.65);background:rgba(77,159,255,.16)}
+  .st-mid{color:var(--dim);border-color:var(--line)}
+  .st-out{color:#4ade80;border-color:rgba(34,197,94,.55);background:rgba(34,197,94,.12)}
+  .q{display:inline-block;min-width:38px;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+  .bar{display:inline-block;height:5px;border-radius:3px;vertical-align:middle;
+    background:linear-gradient(90deg,var(--gold),var(--up))}
+  .why{white-space:normal;color:var(--dim);font-size:10.5px;line-height:1.7;min-width:220px;max-width:420px}
+  .why b{color:var(--txt)}
+  .empty{padding:14px;text-align:center;color:var(--dim);font-size:11.5px;line-height:1.9}
+  .empty b{color:var(--gold)}
+  .row{display:flex;gap:10px;flex-wrap:wrap}
+  .col{flex:1;min-width:260px}
+  .quad{background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:8px 10px;margin-bottom:8px}
+  .quad .h{font-size:11px;font-weight:600;margin-bottom:5px;display:flex;gap:8px;align-items:baseline}
+  .quad .n{color:var(--dim);font-size:10px}
+  .quad .l{font-size:11px;line-height:1.85;color:var(--txt)}
+  .quad .l span{margin-right:8px;display:inline-block}
+  #f{background:var(--panel2);border:1px solid var(--line);border-radius:7px;color:var(--txt);
+    padding:4px 8px;font-size:11.5px;width:150px}
+  #wrap{max-height:520px;overflow:auto}
+  .spark{display:block}
+  .note{font-size:10px;color:var(--dim);margin-top:6px;line-height:1.8}
+  .stale{color:var(--warn)}
+  /* 锚点条：页面太长（410 题材 + 28 主线 + 政策空白），没有导航就只能一直滚 */
+  .anch{position:sticky;top:0;z-index:9;display:flex;gap:6px;flex-wrap:wrap;align-items:center;
+    margin:-4px 0 10px;padding:6px 0;background:linear-gradient(180deg,var(--bg) 72%,transparent)}
+  .anch a{font-size:11px;color:var(--dim);border:1px solid var(--line);border-radius:6px;
+    padding:2px 8px;background:var(--panel)}
+  .anch a:hover{color:var(--cyan);border-color:var(--cyan)}
+  .panel.collapsed #wrap{display:none}
+  select#pf{background:var(--panel2);border:1px solid var(--line);border-radius:7px;color:var(--txt);
+    padding:4px 6px;font-size:11.5px}
+  #tog{background:var(--panel2);border:1px solid var(--line);color:var(--txt);border-radius:7px;
+    padding:4px 9px;font-size:11px;cursor:pointer}
+  #tog:hover{border-color:var(--gold);color:var(--gold)}
+  label.sub{display:inline-flex;gap:4px;align-items:center;cursor:pointer}
+  @media(max-width:1100px){.row{flex-direction:column}}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>主线跟踪</h1>
+  <span class="ts">数据日 <b id="hday" class="gold">—</b><span id="hlag"></span> · 计算 <span id="hms">—</span> · 刷新 <span id="hhm">—</span></span>
+  <span style="flex:1"></span>
+  <a href="/">← 盯盘主页</a>
+  <a href="/hero">主线引擎</a>
+  <a href="/latent">潜伏主线</a>
+  <a href="/daban">打板专项</a>
+  <a href="/etf">ETF</a>
+  <a href="/pick">选股跟踪</a><a href="/mainline">主线结构</a>
+</header>
+
+<!-- ============ 概览 ============ -->
+<div class="panel">
+  <div class="grid" id="ov"></div>
+  <div class="note" id="ovnote"></div>
+</div>
+
+<!-- ============ A0 主线聚合（AI 语义归并 × 数据校验） ============ -->
+<nav class="anch">
+  <a href="#p-ml">主线聚合</a><a href="#p-pol">十五五空白</a><a href="#p-sig">企稳待启</a>
+  <a href="#p-tr">信号追踪</a><a href="#p-near">观察区</a><a href="#p-late">已启动</a>
+  <a href="#p-rot">轮动矩阵</a><a href="#p-all">全部题材</a><a href="#p-note">口径</a>
+  <a href="/pick" style="margin-left:auto;color:var(--cyan)">选股跟踪 →</a>
+</nav>
+
+<div class="panel" id="p-ml">
+  <h2>主线聚合 <span class="sub" id="mltag">方向 → 主线的两层归并；一致性 = 成分日收益的平均两两相关系数，用来校验归并对不对</span></h2>
+  <div id="ml"></div>
+</div>
+
+<!-- ============ A0b 十五五政策空白 ============ -->
+<div class="panel" id="p-pol">
+  <h2>十五五政策空白 <span class="sub" id="gptag">纲要写了、A股没有同名板块的方向——先分清「能跟踪」和「跟踪不到」</span></h2>
+  <div id="pgaps"></div>
+</div>
+
+<!-- ============ A 左侧潜伏信号 ============ -->
+<div class="panel" id="p-sig">
+  <h2>企稳待启（左侧潜伏）
+    <span class="sub">回调质量达标 + <b>仍在中轨下方</b> + 缩量 + 有承接</span>
+    <span class="sub" id="sigtag"></span></h2>
+  <div id="sig"></div>
+</div>
+
+<!-- ============ A2 信号追踪（台账） ============ -->
+<div class="panel" id="p-tr">
+  <h2>信号追踪 <span class="sub" id="trtag">每日「企稳待启」落台账，用后续行情回算——模块能不能自证就看这里</span></h2>
+  <div id="trstat" class="grid" style="margin-bottom:10px"></div>
+  <div id="tr"></div>
+</div>
+
+<!-- ============ B 接近达标 ============ -->
+<div class="panel" id="p-near">
+  <h2>观察区 <span class="sub">质量 42~60 分且仍在中轨下方——还没达标，但方向和位置对了，值得盯</span></h2>
+  <div id="near"></div>
+</div>
+
+<!-- ============ C 启动确认 / 主升 ============ -->
+<div class="panel" id="p-late">
+  <h2>已启动 <span class="sub">已站回中轨或正在主升——<b>回测证明这个位置跑输基准</b>，只列出来让你知道谁在走强，不是推荐位</span></h2>
+  <div id="late"></div>
+</div>
+
+<!-- ============ D 轮动矩阵 ============ -->
+<div class="panel" id="p-rot">
+  <h2>轮动矩阵 <span class="sub">象限只按「5 日动量 × 量能比」分；20 日动量只进榜不分象限（否则刚启动的全被分进杀跌）</span></h2>
+  <div class="row">
+    <div class="col" id="quads"></div>
+    <div class="col" id="flows"></div>
+  </div>
+</div>
+
+<!-- ============ E 全量 ============ -->
+<div class="panel collapsed" id="p-all">
+  <h2>全部题材 <span class="sub" id="alltag"></span>
+    <select id="pf"><option value="">全部阶段</option></select>
+    <label class="sub"><input type="checkbox" id="onlysig"> 只看有信号</label>
+    <input id="f" placeholder="筛选名称 / 代码" autocomplete="off">
+    <button id="tog" title="410 行不该一屏铺开">展开</button></h2>
+  <div id="wrap"><table id="all"><thead><tr>
+    <th>题材</th><th>类型</th><th>阶段</th><th>质量</th><th>波次</th>
+    <th>距20日线</th><th>5日</th><th>20日</th><th>量能比</th><th>距120日高</th><th>ETF</th>
+  </tr></thead><tbody></tbody></table></div>
+</div>
+
+<div class="panel" id="p-note">
+  <h2>口径说明</h2>
+  <div class="hint">
+    · <b>只做状态描述，不构成买卖建议</b>。「企稳待启」= 有位置优势的观察位，不是买点。<br>
+    · <b>数据日比今天早一根</b>是设计：盘中成交额只有半天，会造出假缩量，所以判定只用<b>完整日K</b>。
+      对应回测口径「完整 bar 判定 → 次日收盘入场」，方法本身就有这一根滞后。<br>
+    · <b>「回调质量」五维</b>：回撤深度（斐波那契位，按价格比不按百分比相除）／20 日线破没破／缩量／承接（下影线+收盘位置）／回调耗时。
+      权重与门槛是 143 个交易日、933 个信号回测出来的，不是拍脑袋。<br>
+    · <b>回测结论</b>：左侧潜伏 T+10 超额 <span class="up">+1.12%</span>、胜率 67.1%、随机分位 0%；
+      站回中轨之后 <span class="down">−0.76%</span>、胜率 41%；追主升 <span class="down">−0.25%</span>、胜率 46%。<br>
+    · <b>ETF 只做复核不给结论</b>：细分题材多无对应 ETF，映射不到就显示「无对应ETF」，<b>绝不拿宽基凑数</b>。<br>
+    · <b>主线聚合是两层的</b>：方向（CPO／PCB／芯片／光刻机／减速器…）先合成等权指数，
+      再聚成主线（AI应用／AI硬件／机器人…）。<b>等权不按市值加权</b>——按市值会被银行、白酒压成直线。<br>
+    · <b>一致性</b>＝成分日收益的平均两两相关系数：≥0.6 同向、&lt;0.3 标「不同步」。
+      这是拿数据校验「AI 说它们是一伙」对不对，不是又一层打分。<br>
+    · <b>不拿相近板块冒充细分</b>：丝杠、灵巧手这类没有通达信板块的方向列在「盲区」，宁可不给。<br>
+    · <b>退潮</b>占多数不代表模块坏了：普跌市里跌破 60 日线的题材本就该判退潮，这时信号少才是诚实。
+  </div>
+</div>
+
+<script>
+let RAW = null, LAST = 0;
+
+const el = (id) => document.getElementById(id);
+const f1 = (v, d = 1) => (v === null || v === undefined || v === '' ) ? '—' : Number(v).toFixed(d);
+const sg = (v, d = 2) => (v === null || v === undefined) ? '—'
+  : `<span class="${v > 0 ? 'up' : (v < 0 ? 'down' : 'dim')}">${v > 0 ? '+' : ''}${Number(v).toFixed(d)}%</span>`;
+
+const PH_TAG = {
+  '企稳待启': ['st-sig', '企稳待启'],
+  '启动确认': ['st-up', '启动确认'],
+  '主升':     ['st-up', '主升'],
+  '回调':     ['st-mid', '回调'],
+  '退潮':     ['st-out', '退潮'],
+  '底部盘整': ['st-mid', '底部盘整']
+};
+function phTag(p) {
+  const [c, t] = PH_TAG[p] || ['st-mid', p || '—'];
+  return `<span class="tag ${c}">${t}</span>`;
+}
+
+/* 用摆动点画个 70×18 的波次折线：8 个拐点足够看出「几波、到哪了」 */
+function spark(marks) {
+  if (!marks || marks.length < 2) return '<span class="dim">—</span>';
+  const ys = marks.map(m => m.px);
+  const mn = Math.min(...ys), mx = Math.max(...ys), sp = (mx - mn) || 1;
+  const pts = marks.map((m, i) => {
+    const x = (i / (marks.length - 1)) * 68 + 1;
+    const y = 16 - ((m.px - mn) / sp) * 14;
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  }).join(' ');
+  const up = ys[ys.length - 1] >= ys[0];
+  return `<svg class="spark" width="70" height="18" viewBox="0 0 70 18">
+    <polyline points="${pts}" fill="none" stroke="${up ? '#ff4d4f' : '#22c55e'}"
+      stroke-width="1.3" stroke-linejoin="round"/></svg>`;
+}
+
+function qCell(q) {
+  if (q === null || q === undefined) return '<span class="dim">—</span>';
+  const w = Math.max(0, Math.min(100, q)) * 0.5;
+  return `<span class="q ${q >= 60 ? 'gold' : (q >= 40 ? 'warn' : 'dim')}">${f1(q, 1)}</span>
+    <span class="bar" style="width:${w}px"></span>`;
+}
+
+function etfCell(e) {
+  if (!e) return '<span class="dim">—</span>';
+  if (!e.code) return `<span class="dim" title="${e.why || ''}">无对应ETF</span>`;
+  const al = e.align;
+  const txt = al === 'confirmed' ? '印证' : (al === 'diverge' ? '背离' : '待定');
+  const cls = al === 'confirmed' ? 'up' : (al === 'diverge' ? 'warn' : 'dim');
+  return `<span class="${cls}" title="${(e.why || '').replace(/"/g, '')}">${e.code} ${txt}</span>`;
+}
+
+/* 位置标签：这条信号在台账里第几天了。
+   连续天数按**台账里的数据日**数，不按自然日——跨周末的信号不会被打回第 1 天。 */
+function posCell(t) {
+  if (!t) return '<span class="dim">—</span>';
+  if (!t.alive) {
+    return `<span class="tag st-mid" title="最后一次出现在 ${t.last_d || '—'}">已出</span>`;
+  }
+  if (t.streak === 1) return '<span class="tag st-ok" title="首个交易日">首现</span>';
+  return `<span class="tag st-up" title="连续第 ${t.streak} 个数据日">第${t.streak}天</span>`;
+}
+
+/* ---------- 主线聚合 ---------- */
+// 政策覆盖档：充分=纲要与板块口径接近；近似=只有相近板块（存在名称差）；薄弱=仅宽口径承接；
+// —=纲要产业篇没单列（这是「无锚」不是「弱锚」，写「十五五·—」会让人以为是数据缺失）
+const POL_CLS = { '充分': 'st-out', '近似': 'st-ok', '薄弱': 'st-sig', '—': 'st-mid' };
+function polTag(p) {
+  if (!p) return '';
+  const cls = POL_CLS[p.cover] || 'st-mid';
+  const txt = p.cover === '—' ? '无政策锚' : '十五五·' + p.cover;
+  return `<span class="tag ${cls}" style="margin-top:2px" title="${(p.basis || '').replace(/"/g, '')}">${txt}</span>`;
+}
+
+// 政策空白：A 命名滞后 / B 颗粒度不足 / C 完全空白。
+// 「能不能跟踪」比「是不是空白」更重要——C 类再多也造不出板块，只能自建股票池。
+const GAP_KIND = {
+  A: ['st-ok', '命名滞后', '有近似板块，能跟踪，但要记住是替代口径'],
+  B: ['st-up', '颗粒度不足', '只有更宽的板块，细分看不到'],
+  C: ['st-out', '完全空白', '无任何板块可承接，只能自建股票池']
+};
+function renderPgaps(d) {
+  const pg = ((d.policy || {}).gaps) || [];
+  if (!pg.length) { el('pgaps').innerHTML = '<div class="empty dim">政策空白清单未加载</div>'; return; }
+  const ours = pg.filter(x => x.ours).length;
+  el('gptag').innerHTML = `共 <b class="gold">${pg.length}</b> 项 · `
+    + `能跟踪 <b class="cyan">${ours}</b> · 跟踪不到 <b class="warn">${pg.length - ours}</b>`
+    + '　·　依据：《十五五规划纲要 × A股板块映射全景》（板块口径=东财，我们是通达信，个别"空白"在通达信其实有近似板块）';
+  const rows = ['A', 'B', 'C'].map(k => {
+    const lst = pg.filter(x => x.kind === k);
+    if (!lst.length) return '';
+    const [cls, name, hint] = GAP_KIND[k];
+    return `<tr><td><span class="tag ${cls}">${name}</span>
+        <div class="dim" style="font-size:10px">${hint}</div></td>
+      <td colspan="4">${lst.map(x => `<div style="padding:2px 0">
+        <b>${x.dir}</b> <span class="dim">（${x.src}）</span>
+        ${x.ours ? `<span class="cyan">→ 我们跟踪${x.lvl === 'main' ? '主线' : '方向'}「${x.ours}」</span>` : '<span class="warn">→ 跟踪不到</span>'}
+        <span class="dim" style="font-size:10px">　${x.note || ''}</span></div>`).join('')}</td></tr>`;
+  }).join('');
+  el('pgaps').innerHTML = `<table><tbody>${rows}</tbody></table>
+    <div class="note">分档含义：<b>命名滞后</b>＝纲要名词与市场板块名不一致（具身智能↔人形机器人），
+      一旦行情软件改名会带来重新归堆；<b>颗粒度不足</b>＝只有总称（新型电池↔锂电/固态）；
+      <b>完全空白</b>＝连近似板块都没有。<b>这三档的风险完全不同，不能当同一个"空白"看</b>。</div>`;
+}
+
+function cohCell(c) {
+  if (c === null || c === undefined) return '<span class="dim" title="只有 1 个成分，无法算相关性">—</span>';
+  const cls = c >= 0.6 ? 'up' : (c >= 0.3 ? 'gold' : 'warn');
+  return `<span class="${cls}" title="${c >= 0.3 ? '成分同向，归并成立' : '成分不同步，归并存疑'}">${c.toFixed(2)}</span>`;
+}
+
+function renderMain(d) {
+  const ml = d.mainlines || [];
+  const gaps = d.gaps || [];
+  if (!ml.length) {
+    el('mltag').textContent = d.group_err
+      ? '归并表读不到：' + d.group_err
+      : '没有聚合结果';
+    el('ml').innerHTML = `<div class="empty warn">主线聚合未产出${d.group_err ? '：' + d.group_err : ''}
+      <br><span class="dim">归并表在 data/theme_groups.json，由 _probe/build_theme_groups.py 生成。</span></div>`;
+    return;
+  }
+  const pol = ((d.policy || {}).main) || {};
+  const okN = ml.filter(x => x.ok).length;
+  const dirN = ml.reduce((s, x) => s + (x.dirs || []).length, 0);
+  const memN = ml.reduce((s, x) => s + (x.n_member || 0), 0);
+  el('mltag').innerHTML = `<b class="gold">${okN}</b>${okN < ml.length ? '/' + ml.length : ''} 条主线 · `
+    + `<b>${dirN}</b> 个方向 · <b>${memN}</b> 个板块落在主线上`
+    + (gaps.length ? `　·　<b class="warn">${gaps.length}</b> 个细分无对应板块（盲区）` : '')
+    + '　·　机构：等权合成指数，不用市值加权（否则被巨头压平）';
+
+  const rows = ml.map(m => {
+    if (!m.ok) {
+      return `<tr><td><b>${m.name}</b></td>
+        <td colspan="8" class="dim">未算出：${m.why || '成分不足'}</td></tr>`;
+    }
+    const dirs = m.dirs || [];
+    const best = dirs.filter(x => x.ok).sort((a, b) => (b.score || -1) - (a.score || -1))[0];
+    const lowN = dirs.filter(x => x.ok && x.coh_low).length;
+    return `<tr>
+      <td><b>${m.name}</b>
+        <div class="dim" style="font-size:10px">${m.n_dir_ok}/${m.n_dir} 方向 · ${m.n_member} 板块</div>
+        ${polTag(pol[m.name])}</td>
+      <td>${phTag(m.phase)}</td>
+      <td>${qCell(m.score)}</td>
+      <td class="num">${sg(m.pct5)}</td>
+      <td class="num">${sg(m.pct20)}</td>
+      <td class="num">${sg(m.vs_ma20)}</td>
+      <td class="num">${f1(m.amt_ratio, 2)}</td>
+      <td>${cohCell(m.coherence)}${lowN ? ` <span class="warn" style="font-size:9.5px">${lowN}方向不同步</span>` : ''}</td>
+      <td class="num">${best ? best.name : '—'}</td>
+      <td>${m.wave || 0}</td>
+    </tr>`;
+  }).join('');
+
+  // 前 3 条默认展开：这层（CPO／PCB／芯片／光刻机、减速器／人形…）才是用户要看的，
+  // 全折叠等于把最有信息的那层藏起来，还得手点 28 次。
+  const dirBlocks = ml.filter(m => m.ok).map((m, i) => {
+    const dirs = (m.dirs || []).filter(x => x.ok);
+    const bad = (m.dirs || []).filter(x => !x.ok);
+    return `<details style="margin:4px 0 8px"${i < 3 ? ' open' : ''}>
+      <summary style="cursor:pointer;font-size:11.5px;color:var(--cyan)">
+        ${m.name} 的方向（${dirs.length}${bad.length ? '/' + (m.dirs || []).length : ''}）
+        ${pol[m.name] ? `<span class="dim" style="font-size:10px">· 十五五依据：${pol[m.name].basis}</span>` : ''}</summary>
+      ${pol[m.name] ? `<div class="note" style="margin:2px 0 0">政策覆盖：${pol[m.name].cover}　${pol[m.name].note || ''}</div>` : ''}
+      <table style="margin-top:4px"><thead><tr>
+        <th>方向</th><th>阶段</th><th>质量</th><th>5日</th><th>20日</th><th>距20日线</th>
+        <th>量能</th><th>一致性</th><th>成员</th><th>领涨成分</th></tr></thead><tbody>
+      ${dirs.map(x => `<tr>
+        <td class="cyan">${x.name}</td>
+        <td>${phTag(x.phase)}</td>
+        <td>${qCell(x.score)}</td>
+        <td class="num">${sg(x.pct5)}</td>
+        <td class="num">${sg(x.pct20)}</td>
+        <td class="num">${sg(x.vs_ma20)}</td>
+        <td class="num">${f1(x.amt_ratio, 2)}</td>
+        <td>${cohCell(x.coherence)}</td>
+        <td class="num dim">${x.n}</td>
+        <td class="dim">${(x.leader || {}).name || '—'}
+          ${x.leader && x.leader.pct5 !== null ? sg(x.leader.pct5) : ''}</td>
+      </tr>`).join('')}
+      ${bad.map(x => `<tr><td class="cyan">${x.name}</td>
+        <td colspan="9" class="dim">未算出：${x.why || '成分不足'}
+        ${(x.dropped || []).length ? '（剔除 ' + x.dropped.join('、') + '）' : ''}</td></tr>`).join('')}
+      </tbody></table></details>`;
+  }).join('');
+
+  el('ml').innerHTML = `<table><thead><tr>
+      <th>主线</th><th>阶段</th><th>质量</th><th>5日</th><th>20日</th><th>距20日线</th>
+      <th>量能</th><th>一致性</th><th>最强方向</th><th>波次</th>
+    </tr></thead><tbody>${rows}</tbody></table>
+    <div style="margin-top:10px">${dirBlocks}</div>
+    ${gaps.length ? `<div class="note">盲区（有行情意义但通达信没有对应板块，<b>不用相近板块冒充</b>）：
+      ${gaps.map(g => `<span class="warn">${g.main}/${g.dir}</span>`).join('　')}</div>` : ''}`;
+}
+
+/* ---------- 概览 ---------- */
+function renderOv(d) {
+  const ph = d.phases || {};
+  const nSig = (d.signals || []).length;
+  const cells = [
+    ['题材数', d.n_theme || 0, '行业+概念（已剔噪声）', ''],
+    ['主线', d.n_main || 0, (d.n_dir || 0) + ' 个方向聚合', (d.n_main ? 'purple' : 'dim')],
+    ['企稳待启', nSig, '左侧潜伏位', nSig ? 'gold' : 'dim'],
+    ['启动确认', ph['启动确认'] || 0, '已站回中轨（晚了）', 'cyan'],
+    ['主升', ph['主升'] || 0, '正在走强', 'up'],
+    ['回调', ph['回调'] || 0, '等企稳', 'warn'],
+    ['退潮', ph['退潮'] || 0, '别碰', 'down'],
+    ['ETF 覆盖', d.etf_cover || 0, (d.etf_ok || 0) + ' 只有行情', ''],
+    ['台账', ((d.tracking || {}).days || 0) + '日', '累计 ' + ((d.tracking || {}).n_rows || 0) + ' 条信号', ''],
+    ['数据日', d.day || '—', '完整日K', 'gold']
+  ];
+  el('ov').innerHTML = cells.map(([k, v, s, c]) =>
+    `<div class="cell"><div class="k">${k}</div>
+     <div class="v ${c}">${k === '数据日' ? v : (typeof v === 'number' ? v : v)}</div>
+     <div class="s">${s}</div></div>`).join('');
+  el('ovnote').innerHTML = (d.note || '') +
+    (d.day ? `　·　判定所用最后一根K线：<b>${d.day}</b>（盘中不纳入当日未完成 bar）` : '');
+}
+
+/* ---------- 信号表 ---------- */
+function sigRow(s) {
+  const q = s.quality || {}, st = s.stage || {}, m = s.metrics || {}, p = q.parts || {};
+  const notes = q.notes || {};
+  return `<tr>
+    <td><b>${s.name}</b><div class="dim" style="font-size:10px">${s.code}</div></td>
+    <td>${spark(s.marks)}</td>
+    <td>${phTag(st.phase)}</td>
+    <td>${posCell(s.track)}</td>
+    <td>${qCell(q.score)}</td>
+    <td class="num">${f1(q.ratio_vs_fib * 100, 0)}%<div class="dim" style="font-size:10px">斐波那契位</div></td>
+    <td class="num">${f1(q.vol_ratio, 2)}<div class="dim" style="font-size:10px">量能比</div></td>
+    <td class="num">${f1(q.hold, 2)}<div class="dim" style="font-size:10px">承接</div></td>
+    <td class="num">${sg(m.pct5)}<div class="dim" style="font-size:10px">5日</div></td>
+    <td>${etfCell(s.etf)}</td>
+    <td class="why"><b>${st.phase}</b>：${st.why || ''}<br>
+      <span class="cyan">下一步看：${st.watch || '—'}</span><br>
+      <span class="dim">${notes.depth || ''}　${notes.vol || ''}　${notes.hold || ''}</span></td>
+  </tr>`;
+}
+
+function renderSig(d) {
+  const lst = d.signals || [];
+  el('sigtag').textContent = `共 ${lst.length} 个（上限 8，按质量分截断）`;
+  if (!lst.length) {
+    const near = (d.rows || []).filter(r => r.score !== null && r.score >= 52
+      && r.phase !== '主升' && (r.vs_ma20 === null || r.vs_ma20 < 0));
+    el('sig').innerHTML = `<div class="empty">
+      今日<b>没有</b>符合左侧潜伏位置的题材。<br>
+      <span class="dim">这不是故障：${near.length ? '最接近的是 <b>' + near[0].name + '</b>（质量 '
+        + f1(near[0].score, 1) + ' 分）' : '全市场质量分都不到门槛'}。
+        宁可不给，也不硬凑名单。</span></div>`;
+    return;
+  }
+  el('sig').innerHTML = `<table><thead><tr>
+    <th>题材</th><th>波次</th><th>阶段</th><th>位置</th><th>质量</th><th>回撤位置</th><th>缩量</th>
+    <th>承接</th><th>5日</th><th>ETF</th><th>判断依据 / 下一步</th>
+  </tr></thead><tbody>${lst.map(sigRow).join('')}</tbody></table>`;
+}
+
+/* ---------- 信号追踪（台账） ----------
+   这是模块的自证面板：每天「企稳待启」落一条台账，用之后的行情回算。
+   表里表现随行情推进而更新（不是一次性快照），所以同一行过几天数字会变。 */
+function renderTrack(d) {
+  const t = d.tracking || {};
+  const rows = t.rows || [], stat = t.stat || {}, days = t.days || 0;
+
+  if (!days) {
+    el('trtag').textContent = t.note || '台账为空';
+    el('trstat').innerHTML = '';
+    el('tr').innerHTML = '<div class="empty dim">台账还没攒够数据日，服务跑满一个交易日后开始有记录。</div>';
+    return;
+  }
+
+  el('trtag').innerHTML = `台账覆盖 <b class="gold">${days}</b> 个数据日（${t.d0 || '—'} → ${t.d1 || '—'}）`
+    + '　·　表现按<b>完整日K收盘价</b>回算，与「次日入场」口径略有出入，只用来看方向对不对';
+
+  const hz = [1, 3, 5, 10];
+  const cells = [
+    ['累计信号', stat.n_sig || 0, '去重后的题材条数', ''],
+    ['仍在信号内', stat.n_alive || 0, '最新数据日仍出现', (stat.n_alive ? 'up' : 'dim')],
+    ['当日新增', stat.n_first_today || 0, '最新数据日首现', (stat.n_first_today ? 'gold' : 'dim')]
+  ].concat(hz.map(h => {
+    const a = stat['t' + h];
+    return ['T+' + h, a ? (a.mean > 0 ? '+' : '') + a.mean + '%' : '—',
+      a ? `胜率 ${a.win}% · n=${a.n}` : '样本不足', a ? (a.mean > 0 ? 'up' : 'down') : 'dim'];
+  }));
+
+  el('trstat').innerHTML = cells.map(([k, v, s, c]) =>
+    `<div class="cell"><div class="k">${k}</div>
+     <div class="v ${c}" style="font-size:17px">${v}</div>
+     <div class="s">${s}</div></div>`).join('');
+
+  if (!rows.length) {
+    el('tr').innerHTML = '<div class="empty dim">台账有数据日但无信号记录。</div>';
+    return;
+  }
+
+  const retCell = (v) => (v === null || v === undefined) ? '<span class="dim">—</span>' : sg(v);
+  const body = rows.map(r => `<tr>
+    <td><b>${r.name || ''}</b><div class="dim" style="font-size:10px">${r.code}</div></td>
+    <td class="num">${r.first_d || '—'}</td>
+    <td class="num">${r.n_days} 日${r.streak > 1 ? `<div class="dim" style="font-size:10px">连续${r.streak}</div>` : ''}</td>
+    <td>${r.alive ? '<span class="tag st-up">在</span>' : `<span class="tag st-mid">出 ${r.last_d || ''}</span>`}</td>
+    <td class="num">${f1(r.score0, 1)}</td>
+    <td class="num dim">${f1(r.px0, 2)}</td>
+    ${hz.map(h => `<td class="num">${retCell((r.ret || {})[h])}</td>`).join('')}
+    <td class="num">${retCell(r.now)}<div class="dim" style="font-size:10px">${r.bars_since || 0}根</div></td>
+  </tr>`).join('');
+
+  const more = (t.n_rows || 0) > rows.length
+    ? `<div class="note">按最近出现日倒序，只列 ${rows.length} 条（累计 ${t.n_rows} 条）——被截掉的是最早停止出现的。</div>` : '';
+
+  el('tr').innerHTML = `<div id="trwrap" style="max-height:420px;overflow:auto"><table><thead><tr>
+    <th>题材</th><th>首现</th><th>持续</th><th>状态</th><th>首现质量</th><th>首现价</th>
+    <th>T+1</th><th>T+3</th><th>T+5</th><th>T+10</th><th>至今</th>
+  </tr></thead><tbody>${body}</tbody></table></div>${more}`;
+}
+
+/* ---------- 接近达标 ---------- */
+function renderNear(d) {
+  const lst = (d.rows || []).filter(r => r.score !== null && r.score >= 42 && r.score < 60
+    && r.phase !== '主升' && (r.vs_ma20 === null || r.vs_ma20 < 0));
+  if (!lst.length) { el('near').innerHTML = '<div class="empty dim">暂无 52~60 分且仍在中轨下方的题材</div>'; return; }
+  el('near').innerHTML = table(d.rows.filter(r => lst.includes(r)));
+}
+
+/* ---------- 已启动 ---------- */
+function renderLate(d) {
+  const lst = (d.rows || []).filter(r => r.phase === '启动确认' || r.phase === '主升')
+    .sort((a, b) => (b.score || -1) - (a.score || -1)).slice(0, 12);
+  if (!lst.length) { el('late').innerHTML = '<div class="empty dim">暂无</div>'; return; }
+  el('late').innerHTML = table(lst);
+}
+
+function table(lst) {
+  return `<table><thead><tr>
+    <th>题材</th><th>类型</th><th>阶段</th><th>质量</th><th>波次</th>
+    <th>距20日线</th><th>5日</th><th>20日</th><th>量能比</th></tr></thead><tbody>
+    ${lst.map(r => `<tr>
+      <td><b>${r.name}</b> <span class="dim" style="font-size:10px">${r.code}</span></td>
+      <td class="dim">${r.kind || ''}</td>
+      <td>${phTag(r.phase)}</td>
+      <td>${qCell(r.score)}</td>
+      <td class="num dim">第${r.wave || 0}波</td>
+      <td class="num">${sg(r.vs_ma20)}</td>
+      <td class="num">${sg(r.pct5)}</td>
+      <td class="num">${sg(r.pct20)}</td>
+      <td class="num">${f1(r.amt_ratio, 2)}</td>
+    </tr>`).join('')}</tbody></table>`;
+}
+
+/* ---------- 轮动 ---------- */
+const QUAD_META = [
+  ['加速', 'up', '涨 + 放量：资金在进'],
+  ['滞涨', 'warn', '涨但缩量：接力不足'],
+  ['缩量回调', 'cyan', '跌 + 缩量：健康回调'],
+  ['放量杀跌', 'down', '跌 + 放量：真在撤']
+];
+function renderRot(d) {
+  const r = d.rotation || {}, qd = r.quads || {}, qn = r.quad_n || {};
+  el('quads').innerHTML = '<div style="font-size:11px;color:var(--dim);margin-bottom:6px">四象限（按题材数量排序）</div>'
+    + QUAD_META.map(([k, c, hint]) => {
+      const names = (qd[k] || []).slice(0, 12);
+      return `<div class="quad">
+        <div class="h"><span class="${c}">${k}</span><span class="n">${qn[k] || 0} 个 · ${hint}</span></div>
+        <div class="l">${names.length ? names.map(n => `<span>${n}</span>`).join('') : '<span class="dim">—</span>'}</div>
+      </div>`;
+    }).join('');
+  const fl = (arr, c) => (arr || []).map(x => `<tr>
+      <td>${x.name}</td><td class="num">${sg(x.pct5)}</td><td class="num">${sg(x.pct20)}</td>
+      <td class="num ${c}">${f1(x.amt_ratio, 2)}</td></tr>`).join('');
+  el('flows').innerHTML = `<div style="font-size:11px;color:var(--dim);margin-bottom:6px">5 日动量榜</div>
+    <table><thead><tr><th>流入（前10）</th><th>5日</th><th>20日</th><th>量能</th></tr></thead>
+    <tbody>${fl(r.inflow, 'up')}</tbody></table>
+    <div style="height:10px"></div>
+    <table><thead><tr><th>流出（前10）</th><th>5日</th><th>20日</th><th>量能</th></tr></thead>
+    <tbody>${fl(r.outflow, 'down')}</tbody></table>`;
+}
+
+/* ---------- 全量 ---------- */
+function renderAll(d) {
+  const rows = d.rows || [];
+  const sigSet = new Set((d.signals || []).map(s => s.code));
+  el('alltag').textContent = `共 ${rows.length} 个，按质量分排序`;
+  // 阶段下拉：只在选项集合变了才重建，否则 30s 一刷会把用户的选择重置掉
+  const phs = [...new Set(rows.map(r => r.phase).filter(Boolean))];
+  const pf = el('pf');
+  const want = '<option value="">全部阶段</option>'
+    + phs.map(p => `<option value="${p}">${p}</option>`).join('');
+  if (pf.innerHTML !== want) pf.innerHTML = want;
+  el('all').querySelector('tbody').innerHTML = rows.map(r => `<tr data-k="${r.name}${r.code}" data-ph="${r.phase || ''}" data-sig="${sigSet.has(r.code) ? 1 : 0}">
+      <td><b>${r.name}</b></td><td class="dim">${r.kind || ''}</td>
+      <td>${phTag(r.phase)}</td><td>${qCell(r.score)}</td>
+      <td class="num dim">${r.wave || 0}</td>
+      <td class="num">${sg(r.vs_ma20)}</td><td class="num">${sg(r.pct5)}</td>
+      <td class="num">${sg(r.pct20)}</td><td class="num">${f1(r.amt_ratio, 2)}</td>
+      <td class="num">${sg(r.dd)}</td>
+      <td>${etfCell((d.signals || []).find(s => s.code === r.code)?.etf)}</td>
+    </tr>`).join('');
+}
+
+// 三个筛选条件共用一套过滤（名称 / 阶段 / 只看有信号）
+function applyAllFilter() {
+  const k = (el('f').value || '').trim();
+  const ph = el('pf').value || '';
+  const only = !!el('onlysig').checked;
+  el('all').querySelectorAll('tbody tr').forEach(tr => {
+    const ds = tr.dataset || {};
+    const ok = (!k || (ds.k || '').includes(k))
+      && (!ph || ds.ph === ph)
+      && (!only || ds.sig === '1');
+    tr.style.display = ok ? '' : 'none';
+  });
+}
+['f', 'pf', 'onlysig'].forEach(id => {
+  const e = el(id);
+  if (e) e.addEventListener(id === 'onlysig' ? 'change' : 'input', applyAllFilter);
+});
+el('tog').addEventListener('click', () => {
+  const box = el('p-all');
+  box.classList.toggle('collapsed');
+  el('tog').textContent = box.classList.contains('collapsed') ? '展开' : '收起';
+});
+
+/* ---------- 主循环 ---------- */
+async function load() {
+  try {
+    // 不带 query：后端路由按纯路径精确匹配（服务端也会剥 query，但别依赖兜底）
+    const r = await fetch('/api/data', { cache: 'no-store' });
+    const ct = (r.headers.get('content-type') || '');
+    if (!/json/i.test(ct)) {
+      // 非 JSON 基本只有一种可能：请求没打到 /api/data（路由不匹配 → 纯文本 not found）。
+      // 连状态码和正文前几十字一起报出来，否则只会看到「JSON 解析失败」这种指不到真因的错。
+      const t = (await r.text()).slice(0, 60);
+      throw new Error(`返回的不是 JSON（HTTP ${r.status} · ${ct || '无 content-type'}）：${t}`);
+    }
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const d = await r.json();
+    const m = (d.modules || {}).m34;
+    if (!m) {
+      el('ov').innerHTML = '<div class="empty">m34 尚未产出（服务刚启动？首轮需 5~6 秒）</div>';
+      return;
+    }
+    RAW = m;
+    el('hday').textContent = m.day || '—';
+    el('hms').textContent = (m.ms || '—') + 'ms';
+    el('hhm').textContent = m.hm || '—';
+    // 盘中 m34 只用「完整 bar」（今天这根半天额会污染量比/均额 → 假缩量承接），所以数据日
+    // 会比 session.bar_day 早一天。不说明的话，看到「数据日 = 昨天」会当成服务卡住了——
+    // 这是最典型的假报警：数据没错，是口径天生滞后一根。
+    const bd = ((d.session || {}).bar_day || '').replace(/^(\d{4})(\d{2})(\d{2})$/, '$1-$2-$3');
+    el('hlag').innerHTML = (bd && m.day && bd !== m.day)
+      ? '<span class="dim">（盘中：信号按上一完整交易日收盘算，T+1 才确认）</span>' : '';
+    renderOv(m); renderMain(m); renderPgaps(m); renderSig(m); renderTrack(m); renderNear(m); renderLate(m); renderRot(m); renderAll(m);
+  } catch (e) {
+    el('hhm').innerHTML = `<span class="warn">拉取失败：${e.message}</span>`;
+    if (!el('ov').innerHTML) {
+      el('ov').innerHTML = `<div class="empty warn">数据没拉到：${e.message}<br>
+        <span class="dim">后端在跑的话先看 /api/diag/quote；空页面通常意味着请求没打到接口。</span></div>`;
+    }
+  }
+}
+load();
+setInterval(load, 60000);
+</script>
+</body>
+</html>

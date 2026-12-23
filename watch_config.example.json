@@ -1,0 +1,86 @@
+{
+  "poll_sec": 30,
+  "pool_sec": 120,
+  "ai_interval_min": 45,
+  "watchlist": [
+    "sh600519",
+    "sz300750",
+    "sh601127"
+  ],
+  "rules": [
+    {
+      "name": "自选大涨",
+      "code": "*",
+      "kind": "pct_gte",
+      "threshold": 5.0,
+      "level": "warn",
+      "cooldown_min": 30,
+      "template": "{name} 涨幅 {pct}%，现价 {price}"
+    },
+    {
+      "name": "自选大跌",
+      "code": "*",
+      "kind": "pct_lte",
+      "threshold": -3.0,
+      "level": "warn",
+      "cooldown_min": 30,
+      "template": "{name} 跌幅 {pct}%，现价 {price}"
+    },
+    {
+      "name": "自选极端",
+      "code": "*",
+      "kind": "pct_gte",
+      "threshold": 9.0,
+      "level": "critical",
+      "cooldown_min": 15,
+      "template": "{name} 异动 {pct}%，现价 {price}"
+    },
+    {
+      "name": "创业板指走弱",
+      "code": "sz399006",
+      "kind": "pct_lte",
+      "threshold": -2.0,
+      "level": "critical",
+      "cooldown_min": 30,
+      "template": "{name} 跌幅 {pct}%，检查持仓风险"
+    },
+    {
+      "name": "涨停冰点",
+      "code": "",
+      "kind": "metric_lte",
+      "metric": "涨停数",
+      "threshold": 20,
+      "level": "warn",
+      "cooldown_min": 60,
+      "template": "{name}仅{price}家，环境冰点，只记录不动手"
+    },
+    {
+      "name": "跌停扩散",
+      "code": "",
+      "kind": "metric_gte",
+      "metric": "跌停数",
+      "threshold": 20,
+      "level": "critical",
+      "cooldown_min": 60,
+      "template": "{name}达{price}家，亏钱效应扩散，降仓防守"
+    },
+    {
+      "name": "环境转暖",
+      "code": "",
+      "kind": "metric_gte",
+      "metric": "涨停数",
+      "threshold": 60,
+      "level": "info",
+      "cooldown_min": 120,
+      "template": "{name}达{price}家，短线温度回升，关注主线"
+    }
+  ],
+  "ai": {
+    "base_url": "https://api.agnes-ai.cn/v1",
+    "api_key": "sk-你的KEY（本地填写，勿提交仓库）",
+    "model": "agnes-3.0-flash",
+    "max_tokens": 2048,
+    "timeout": 120,
+    "max_history": 12
+  }
+}

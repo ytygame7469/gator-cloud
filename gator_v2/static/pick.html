@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>选股跟踪 · 鳄鱼派盯盘 {{VER}}</title>
+<style>
+  :root{--bg:#0b0e14;--panel:#141a24;--panel2:#1b2330;--line:#263043;--txt:#dce3ec;
+    --dim:#7e8898;--up:#ff4d4f;--down:#22c55e;--flat:#9aa4b2;--gold:#e8b339;--blue:#4d9fff;
+    --warn:#ff9f43;--cyan:#3ddbd9;--purple:#b48bff}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--txt);font:13px/1.5 "Segoe UI",system-ui,sans-serif;padding:14px 18px}
+  header{display:flex;align-items:baseline;gap:14px;margin-bottom:12px;flex-wrap:wrap}
+  h1{font-size:18px;color:var(--gold)}
+  .ts{color:var(--dim);font-size:11px}
+  a{color:var(--blue);text-decoration:none;font-size:12px}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:12px}
+  .panel h2{font-size:13px;color:var(--gold);font-weight:600;margin-bottom:8px;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+  .panel h2 .sub{font-size:10.5px;color:var(--dim);font-weight:400}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px}
+  .cell{background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:7px 9px}
+  .cell .k{font-size:10px;color:var(--dim);white-space:nowrap}
+  .cell .v{font-size:19px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.25}
+  .cell .s{font-size:9.5px;color:var(--dim)}
+  table{border-collapse:collapse;width:100%}
+  td,th{padding:5px 7px;text-align:left;border-bottom:1px dashed var(--line);font-size:11.5px;
+    white-space:nowrap;vertical-align:top}
+  th{color:var(--dim);font-weight:400;font-size:10.5px}
+  tbody tr:hover{background:rgba(77,159,255,.07)}
+  .up{color:var(--up)}.down{color:var(--down)}.dim{color:var(--dim)}.gold{color:var(--gold)}
+  .cyan{color:var(--cyan)}.warn{color:var(--warn)}.purple{color:var(--purple)}
+  .tag{display:inline-block;font-size:9.5px;border:1px solid;border-radius:4px;padding:0 5px;white-space:nowrap}
+  .st-sig{color:#fff;border-color:rgba(255,77,79,.9);background:rgba(255,77,79,.35);font-weight:700}
+  .st-ok{color:#ffd479;border-color:rgba(232,179,57,.75);background:rgba(232,179,57,.20)}
+  .st-up{color:#8ec9ff;border-color:rgba(77,159,255,.65);background:rgba(77,159,255,.16)}
+  .st-mid{color:var(--dim);border-color:var(--line)}
+  .st-out{color:#4ade80;border-color:rgba(34,197,94,.55);background:rgba(34,197,94,.12)}
+  .card{background:var(--panel2);border:1px solid var(--line);border-radius:11px;padding:10px 12px;margin-bottom:10px}
+  .card .hd{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;margin-bottom:8px}
+  .card .hd .nm{font-size:15px;font-weight:800;color:var(--txt)}
+  .kv{display:flex;gap:14px;flex-wrap:wrap;font-size:11px;color:var(--dim);margin-bottom:8px}
+  .kv b{color:var(--txt);font-variant-numeric:tabular-nums}
+  .empty{padding:14px;text-align:center;color:var(--dim);font-size:11.5px;line-height:1.9}
+  .empty b{color:var(--gold)}
+  .note{font-size:10px;color:var(--dim);margin-top:6px;line-height:1.8}
+  .why{white-space:normal;color:var(--dim);font-size:10.5px;line-height:1.7;min-width:200px;max-width:440px}
+  .why b{color:var(--txt)}
+  .bar{display:inline-block;height:5px;border-radius:3px;vertical-align:middle;
+    background:linear-gradient(90deg,var(--gold),var(--up))}
+  details{margin-top:6px}
+  summary{cursor:pointer;font-size:11px;color:var(--dim)}
+  summary:hover{color:var(--cyan)}
+  .stale{color:var(--warn)}
+  .scroll{max-height:420px;overflow:auto}
+  .scroll thead th{position:sticky;top:0;background:var(--panel)}
+  select{background:var(--panel2);color:var(--txt);border:1px solid var(--line);
+    border-radius:6px;padding:3px 6px;font-size:11px;outline:none}
+  input[type=checkbox]{vertical-align:-1px;accent-color:var(--blue)}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>选股跟踪</h1>
+  <span class="ts">数据日 <b id="hday" class="gold">—</b><span id="hlag"></span> ·
+    计算 <span id="hms">—</span> · 刷新 <span id="hhm">—</span></span>
+  <span style="flex:1"></span>
+  <a href="/">盯盘主页</a><a href="/theme">主线引擎</a><a href="/latent">潜伏主线</a>
+  <a href="/track">候选池</a><a href="/daban">打板专项</a><a href="/etf">ETF</a><a href="/mainline">主线结构</a>
+</header>
+
+<div id="herr"></div>
+
+<div class="panel">
+  <h2>概览 <span class="sub">波次候选 = 本轮止跌点之后正在走的上升腿落在第 2~4 波（回调不足 10% 算中继、不另起一波）；下跌趋势直接不判</span></h2>
+  <div class="grid" id="ov"></div>
+</div>
+
+<div class="panel">
+  <h2>今日候选 <span class="sub">板块内排除尾部后等权取 3~5 只；「结构分」不是「龙头分」，见下方证据</span></h2>
+  <div id="cand"></div>
+</div>
+
+<div class="panel">
+  <h2>为什么这么选（回测证据） <span class="sub">全部为「同日横截面超额」，绝对收益另列——跑赢大盘 ≠ 赚钱</span></h2>
+  <div id="evi"></div>
+</div>
+
+<div class="panel" id="p-hist">
+  <h2>历史回补台账 <span class="sub" id="histtag">把 4 年历史逐日回看当时那 120 根判出来，不是从今天开始积累</span></h2>
+  <div class="grid" id="hstat"></div>
+  <div class="panel" style="background:var(--panel2);margin:10px 0 0">
+    <h2 style="font-size:12px">主线视角 <span class="sub">左侧是这条主线历史上的信号表现，「当前阶段」来自主线引擎（m34）现在的位置</span></h2>
+    <div class="scroll" style="max-height:320px"><table id="hmain"></table></div>
+    <div class="note" style="margin-top:6px">「最近接近」= 这条线最近一次够格/差一点的机会；
+      <b>没有信号 ≠ 没看过</b>，差在哪会写出来。</div>
+  </div>
+  <details style="margin-top:8px"><summary>主线观察：历史上没有合格信号的线（差在哪）</summary>
+    <div class="scroll" style="max-height:260px"><table id="hmiss"></table></div>
+  </details>
+  <div style="display:flex;gap:10px;align-items:center;margin:10px 0 6px;flex-wrap:wrap">
+    <span class="dim" style="font-size:11px">明细筛选：</span>
+    <select id="hmainf"><option value="">全部主线</option></select>
+    <select id="hyearf"><option value="">全部年份</option></select>
+    <label class="dim" style="font-size:11px"><input type="checkbox" id="hsigf"> 只看已走出 T+10 的</label>
+    <span class="dim" style="font-size:11px" id="hns"></span>
+  </div>
+  <div class="scroll" style="max-height:460px"><table id="hrow"></table></div>
+</div>
+
+<div class="panel">
+  <h2>信号台账与跟踪 <span class="sub">当日增量（回补之外，每天新确认的信号落这里）</span></h2>
+  <div class="grid" id="trstat"></div>
+  <div class="scroll" style="margin-top:8px"><table><tbody id="tr"></tbody></table></div>
+  <div class="note" id="trnote"></div>
+</div>
+
+<div class="panel">
+  <h2>口径与边界</h2>
+  <div class="note" id="note"></div>
+</div>
+
+<script>
+const el = (id) => document.getElementById(id);
+const pct = (v, d) => (v === null || v === undefined || isNaN(v)) ? '—'
+  : `<span class="${v > 0 ? 'up' : (v < 0 ? 'down' : 'dim')}">${(v * 100).toFixed(2)}%</span>`;
+const num = (v, n = 1) => (v === null || v === undefined || isNaN(v)) ? '—' : Number(v).toFixed(n);
+// 入场日就是数据日时，「至今」恒为 0——显示 0.00% 会让人以为是没算，直接标「今」
+const pctOrToday = (v, sameDay) => sameDay ? '<span class="dim">今</span>' : pct(v);
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g,
+  c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+function renderOv(m) {
+  const T = m.track || {}, S = T.stat || {};
+  const comb = S.comb || null;
+  const cells = [
+    ['板块总数', m.n_sec || 0, '纳入判定的板块'],
+    ['波次候选', m.n_cand || 0, `全部信号 ${m.n_sig_all || 0} 个`],
+    ['候选个股', m.n_stock || 0, '候选板块成分去重'],
+    ['台账数据日', T.days || 0, `${T.d0 || '—'} ~ ${T.d1 || '—'}`],
+    ['累计信号', S.n_sig || 0, `仍在信号内 ${S.n_alive || 0}`],
+    ['组合至今', comb ? comb.mean : null,
+      comb ? `胜率 ${comb.win}% · n=${comb.n}${S.comb_pending ? ` · ${S.comb_pending} 个待更新` : ''}`
+        : (S.comb_pending ? `入场日=数据日，${S.comb_pending} 个待更新` : '无可用价格')],
+  ];
+  el('ov').innerHTML = cells.map(([k, v, s]) => {
+    const isPct = k === '组合至今';
+    const cls = isPct ? (v === null || v === undefined ? 'dim' : (v > 0 ? 'up' : (v < 0 ? 'down' : 'dim'))) : '';
+    const txt = isPct ? (v === null || v === undefined ? '—' : (v > 0 ? '+' : '') + v + '%') : v;
+    return `<div class="cell"><div class="k">${k}</div>
+      <div class="v ${cls}">${txt}</div><div class="s">${s}</div></div>`;
+  }).join('');
+}
+
+function renderCand(m) {
+  const B = m.boards || [];
+  if (!B.length) {
+    el('cand').innerHTML = `<div class="empty">今日没有符合条件的波次。
+      <br><b>这不是故障</b>——要同时满足「不在下跌趋势（四项投票）→ 有本轮止跌点 → 处在第 2~4 波
+      + 首波 ≥${((m.rules?.prev_min || 0.1) * 100).toFixed(0)}% + 回调 ≤${((m.rules?.pb_max || 0.15) * 100).toFixed(0)}%」，
+      一年里大部分交易日是空的。空仓也是结论。
+      <br><span class="dim">如果连续多日全空，多半是<b>趋势闸门</b>在工作：全市场普跌时，
+      这里本来就不该有候选（CPO 见顶 −44% 之后，任何「第 2 波」都是反抽）。</span></div>`;
+    return;
+  }
+  el('cand').innerHTML = B.map(b => {
+    const s = b.sig || {};
+    const pk = b.picks || [];
+    const exc = b.excluded || [];
+    const strong = s.strong ? '<span class="tag st-sig">首波强</span>'
+      : `<span class="tag st-ok">首波次强</span>`;
+    const chase = s.chase_flag ? `<span class="tag st-up">已涨 ${(s.chase * 100).toFixed(1)}%（追高）</span>` : '';
+    const rows = pk.map(p => `<tr>
+      <td>${p.name || p.code}</td>
+      <td><b class="gold">${num(p.score)}</b>${
+        (p.tie || 0) > 1 ? ` <span class="tag st-mid" title="档位分相同，按 额占比低 → 回撤最靠中 → 首波最靠中 定序">同分 ${p.tie_rank}/${p.tie}</span>` : ''}</td>
+      <td>${pct(p.g1)}</td>
+      <td>${p.dd === null || p.dd === undefined ? '—' : (p.dd * 100).toFixed(1) + '%'}</td>
+      <td>${p.share === null || p.share === undefined ? '—' : (p.share * 100).toFixed(1) + '%'}</td>
+      <td class="num">${num(p.px, 2)}</td>
+      <td>${pctOrToday(p.ret_in, (s.days_since || 0) === 0)}</td>
+      <td>${p.above_ma ? '<span class="cyan">是</span>' : '<span class="warn">否</span>'}</td>
+    </tr>`).join('');
+    const excRows = exc.map(p => `<tr><td>${p.name || p.code}</td>
+      <td class="why">${p.why || ''}</td></tr>`).join('');
+    return `<div class="card">
+      <div class="hd">
+        <span class="nm">${b.name}</span>
+        ${b.main ? `<span class="tag st-mid">${b.main}${b.dir ? ' · ' + b.dir : ''}</span>` : ''}
+        ${strong}${chase}
+        <span class="dim" style="font-size:10.5px">确认日 ${s.ci_day}（${s.days_since} 个交易日前）</span>
+      </div>
+      <div class="kv">
+        <span>首波涨幅 <b>${(s.prev_gain * 100).toFixed(1)}%</b></span>
+        <span>回调 <b>${(s.pullback * 100).toFixed(1)}%</b></span>
+        <span>第 ${s.leg} 波起点 <b>${s.lo_day}</b></span>
+        <span title="本轮行情的止跌点：波次从这里开始数（创 60 日新低 + 相对 250 日高点跌 ≥15% + 反弹 6% 确认）">本轮止跌 <b>${s.cycle_day || '—'}</b></span>
+        <span title="本轮止跌点之前的一波→这一波的高/低点关系">中继 <b>${s.relay === 'up' ? '上涨中继' : (s.relay === 'down' ? '下跌中继' : '—')}</b></span>
+        <span>自低点 <b>${(s.from_low * 100).toFixed(1)}%</b></span>
+        <span>成分 <b>${b.n_member}</b> / 可评估 <b>${b.n_eval}</b></span>
+        <span>组合至今 <b>${pctOrToday(b.comb_ret, (s.days_since || 0) === 0)}</b></span>
+      </div>
+      <table><thead><tr><th>名称</th><th>结构分</th><th>首波涨幅</th><th>回撤</th>
+        <th>额占比</th><th>入场价</th><th>至今</th><th>站上MA10</th></tr></thead>
+        <tbody>${rows || '<tr><td colspan="8" class="dim">无可评估成分</td></tr>'}</tbody></table>
+      ${pk.some(p => (p.tie || 0) > 1) ? `<div class="note">结构分是<b>档位分</b>（只有 7 档，中档带宽很宽），
+        一排 100.0 属正常；同分按「额占比低 → 回撤最靠中 → 首波最靠中」定序，标了同分序号。</div>` : ''}
+      ${exc.length ? `<details><summary>已排除 ${exc.length} 只（带原因，不藏）</summary>
+        <table><tbody>${excRows}</tbody></table></details>` : ''}
+    </div>`;
+  }).join('');
+}
+
+function renderEvi(m) {
+  // 数字一律从回补快照取，不写死：写死的「证据」会在口径改了之后继续替旧结论背书（v5.7 踩过）
+  const A = (m.hist && m.hist.agg) || {};
+  const H10 = (A.by_h || {})['10'] || null;
+  const B10 = (A.by_board_h || {})['10'] || null;
+  const ST = (A.by_stage || {});
+  const strong = ST['首波强'] || null;
+  const weak = ST['首波次强'] || null;
+  const pc = (o, k, d) => (o && o[k] != null ? (o[k] > 0 ? '+' : '') + o[k].toFixed(2) + '%' : d || '—');
+  const pn = (o) => (o ? 'n=' + o.n : 'n=—');
+  el('evi').innerHTML = `
+  <div class="kv"><span>判据来自两部分：① 586 个板块 × 120 日的逐日 walk-forward（生产函数与回测<b>同一份代码</b>）；
+    ② 4 年回补台账 <b>${(A.n_rows || 0)}</b> 行（${(A.n_days || 0)} 个入场日）。
+    下面凡是带宽窄的差异，一律不当 alpha 用。</span></div>
+  <table>
+    <thead><tr><th>结论</th><th>数据</th><th>怎么用的</th></tr></thead>
+    <tbody>
+      <tr><td>第一波确实不好做</td>
+        <td>T+10 超额 <span class="down">−1.68%</span> / 胜率 <span class="down">27%</span>（n=124）</td>
+        <td>不在第 1 波发信号</td></tr>
+      <tr><td><b class="warn">波次序号不是 alpha</b></td>
+        <td>第 2 波 / 第 2~4 波 / 第 3 波+ 的差异都在 ±0.4pp 以内（胜率 49%~50%）</td>
+        <td>所以「第 2~4 波」只是下限，不当主力筛子；页面也不再叫「第二波候选」</td></tr>
+      <tr><td>首波有力才值得做</td>
+        <td>强（≥${Math.round((m.rules?.strong_min || .2) * 100)}%）：<span class="up">${pc(strong && strong.c10, 'mean')}</span>
+          / 胜率 ${strong ? strong.c10.win + '%' : '—'}（${pn(strong && strong.c10)}）<br>
+          次强：<span class="${weak && weak.c10 && weak.c10.mean > 0 ? 'up' : 'down'}">${pc(weak && weak.c10, 'mean')}</span>
+          / 胜率 ${weak ? weak.c10.win + '%' : '—'}（${pn(weak && weak.c10)}）</td>
+        <td>门槛 ≥${Math.round((m.rules?.prev_min || .1) * 100)}%，≥${Math.round((m.rules?.strong_min || .2) * 100)}% 标「强」</td></tr>
+      <tr><td><b class="warn">趋势闸门</b>（v5.8 新增）</td>
+        <td>CPO 见顶 −44%：四项投票 −4 → 4 年信号 15 条→<b>13 条</b>，
+          见顶后那 1 条（标「第 2 波」）被挡掉，它后来 −29%</td>
+        <td>判下跌趋势直接不出信号——反抽不另起一波</td></tr>
+      <tr><td>定了切片之后（4 年回补）</td>
+        <td>组合 T+10 <span class="${H10 && H10.mean > 0 ? 'up' : 'down'}">${pc(H10, 'mean')}</span>
+          / 胜率 ${H10 ? H10.win + '%' : '—'}（${pn(H10)}）；对照板块 T+10 ${pc(B10, 'mean')}</td>
+        <td>就是今天的候选口径。<b>这是绝对收益</b>，不是超额</td></tr>
+      <tr><td>「买最强那只」不行</td>
+        <td>首波涨幅最大：均值 +1.13%、<b>中位 <span class="down">−2.95%</span></b>、胜率 43%
+          ＝与随机（+1.13%）一样</td>
+        <td>所以不推单只，等权 3~5 只</td></tr>
+      <tr><td><b class="warn">成交额占比最高是反指</b></td>
+        <td>前 1/3：<b class="down">−0.72%</b>（中位 −1.51%、胜率 39%）／后 1/3：<b class="up">+2.02%</b>（61%）</td>
+        <td>额占比 &gt;80% 分位直接排除</td></tr>
+      <tr><td>抗跌要「中档」</td>
+        <td>抗跌前 1/3 +0.23%／中 1/3 <span class="up">+1.22%</span>／后 1/3 +0.58%</td>
+        <td>结构分给中档满分，两端扣</td></tr>
+    </tbody>
+  </table>
+  <div class="note"><b>诚实边界</b>：单窗口回测只有 66 个信号 / 7261 条个股记录；
+    4 年回补虽然样本大，但成分股用的是<b>今天的</b>成分表（幸存者偏差）。
+    组合 T+10 比板块 T+10 只高一点点——<b>大部分涨幅来自板块本身</b>，选股层贡献有限，别把绝对收益当超额。
+    分档规则属于<b>先验约束</b>（避开最热和最烂），不是已证实的 alpha。调权重前先看真实台账跑满 6 个月。</div>`;
+}
+
+function renderTrack(m) {
+  const T = m.track || {}, S = T.stat || {};
+  el('trstat').innerHTML = [
+    ['T+1', S.t1], ['T+3', S.t3], ['T+5', S.t5], ['T+10', S.t10],
+  ].map(([k, v]) => `<div class="cell"><div class="k">${k} 板块口径</div>
+      <div class="v ${v ? (v.mean > 0 ? 'up' : 'down') : ''}">${v ? (v.mean > 0 ? '+' : '') + v.mean + '%' : '—'}</div>
+      <div class="s">${v ? `胜率 ${v.win}% · n=${v.n}` : '样本不足'}</div></div>`).join('');
+
+  const rows = T.rows || [];
+  if (!rows.length) {
+    el('tr').innerHTML = `<tr><td class="dim">台账还是空的——第一个信号出现后才会开始记。</td></tr>`;
+    el('trnote').textContent = '';
+    return;
+  }
+  el('tr').innerHTML = `<tr><th>数据日</th><th>板块</th><th>主线</th><th>入选</th>
+    <th>T+1</th><th>T+3</th><th>T+5</th><th>T+10</th><th>至今</th><th>明细</th></tr>` +
+    rows.map(r => `<tr>
+      <td>${r.day}</td>
+      <td>${r.name || r.board}</td>
+      <td class="dim">${r.main || '—'}</td>
+      <td>${r.n_pick}</td>
+      <td>${pct(r.r1)}</td><td>${pct(r.r3)}</td><td>${pct(r.r5)}</td><td>${pct(r.r10)}</td>
+      <td>${pctOrToday(r.ret_to_now, (r.bars || 0) === 0)}</td>
+      <td class="dim">${(r.picks || []).map(p =>
+        `${p.name || p.code}${p.ret === null || p.ret === undefined ? '（无价）'
+          : ((r.bars || 0) === 0 ? ' 今' : ' ' + pct(p.ret))}`).join('、')}</td>
+    </tr>`).join('');
+  el('trnote').innerHTML = `共 <b>${T.n_rows || 0}</b> 条信号（列出 ${rows.length} 条）。
+    跟踪主口径是<b>板块指数收益</b>；个股「至今」只在该票还能取到价时给，取不到显示「无价」而不是 0。`;
+}
+
+// 回补里的收益已经是「百分数」（后端 round(mean*100)），别再乘 100
+const pv = (v) => (v === null || v === undefined || isNaN(v)) ? '<span class="dim">—</span>'
+  : `<span class="${v > 0 ? 'up' : (v < 0 ? 'down' : 'dim')}">${v > 0 ? '+' : ''}${Number(v).toFixed(2)}%</span>`;
+
+let HROWS = [], HFILTER = { main: '', year: '', onlySig: false };
+let HIST_DAY = null;      // 回补的最后一个行情日：台账里「入场日=它」的行，至今应写「今」而不是 0.00%
+
+function renderHist(m) {
+  const H = m.hist;
+  const st = el('hstat'), tag = el('histtag');
+  if (!H || !H.rows || !H.rows.length) {
+    tag.textContent = '还没生成——跑一次离线回补即可，不需要等它自然积累';
+    st.innerHTML = `<div class="empty">历史回补为空。<br>
+      在项目根目录执行 <b>python -X utf8 -m gator_v2.pick_backfill</b>（约 3~5 分钟，4 年 410 板块），
+      完成后刷新本页就有台账了。<br><span class="dim">为什么要离线：回补要逐日回看当时那 120 根 + 取上千只成分股 K，
+      塞进 5 分钟循环会把线上拖垮。</span></div>`;
+    el('hmain').innerHTML = ''; el('hrow').innerHTML = ''; el('hns').textContent = '';
+    return;
+  }
+  const A = H.agg || {}, MT = H.meta || {};
+  HROWS = H.rows;
+  HIST_DAY = MT.cal1 || null;
+  tag.innerHTML = `滚动窗口 <b>${MT.win || 120}</b> 根 · 板块 ${MT.n_sec || 0} · 历史信号 ${MT.n_sig || 0} 条
+    · 台账 ${MT.n_rows || 0} 行 · 行情 ${MT.cal0 || '—'} ~ ${MT.cal1 || '—'} · 回补于 ${MT.asof || '—'}`;
+
+  const th = A.by_h || {}, bh = A.by_board_h || {};
+  const cell = (k, v, s, isPct) => `<div class="cell"><div class="k">${k}</div>
+    <div class="v ${isPct ? '' : ''}">${isPct ? (v === null || v === undefined ? '<span class="dim">—</span>'
+      : `<span class="${v > 0 ? 'up' : (v < 0 ? 'down' : 'dim')}">${v > 0 ? '+' : ''}${Number(v).toFixed(2)}%</span>`)
+      : v}</div><div class="s">${s}</div></div>`;
+  st.innerHTML = [
+    cell('回补行数', MT.n_rows || 0, `${A.n_days || 0} 个入场日`),
+    cell('覆盖主线', (A.by_main || []).length, `板块 ${new Set(HROWS.map(r => r.board)).size} 个`),
+    cell('组合 T+5', th['5'] ? th['5'].mean : null, th['5'] ? `胜率 ${th['5'].win}% · n=${th['5'].n}` : '样本不足', true),
+    cell('组合 T+10', th['10'] ? th['10'].mean : null, th['10'] ? `胜率 ${th['10'].win}% · n=${th['10'].n}` : '样本不足', true),
+    cell('板块 T+10', bh['10'] ? bh['10'].mean : null, '对照：板块本身涨了多少', true),
+    cell('组合至今', A.to_now ? A.to_now.mean : null, A.to_now ? `胜率 ${A.to_now.win}% · n=${A.to_now.n}` : '无可用价', true),
+  ].join('');
+
+  // 主线表：历史表现 + 主线引擎给的当前阶段
+  const mains = (A.by_main || []).slice();
+  el('hmain').innerHTML = `<thead><tr><th>主线</th><th>当前阶段</th><th>信号数</th>
+    <th>板块</th><th>首次</th><th>最近</th><th>T+5</th><th>T+10</th><th>胜率(T+10)</th><th>最近接近</th></tr></thead><tbody>`
+    + mains.map(x => {
+      const ph = x.cur_phase || '—';
+      const cls = /启动|主升/.test(ph) ? 'st-sig' : (/回调|退潮/.test(ph) ? 'st-mid' : 'st-mid');
+      const c10 = x.c10 || null;
+      const nr = x.near;
+      // 下跌趋势时 near_miss 给的 leg 是 None（反抽不算波），别显示「第None波」
+      const nrTxt = nr ? `${esc(nr.board)} ${nr.leg ? '第' + nr.leg + '波' : '<span class="down">下跌趋势</span>'} ${nr.ci_day || ''}` : '<span class="dim">—</span>';
+      // 原因（差在哪 / 为什么不算一波）挂在 title 上：主线表里也能悬停看到，不必展开下面的折叠区
+      const nrWhy = (nr && (nr.fails || []).length) ? nr.fails.join('；') : '';
+      return `<tr><td><b>${esc(x.main)}</b></td>
+        <td><span class="tag ${cls}">${esc(ph)}</span></td>
+        <td>${x.n}</td><td>${x.boards}</td><td class="dim">${x.first_day || ''}</td>
+        <td class="dim">${x.last_day || ''}</td>
+        <td>${pv((x.c5 || {}).mean)}</td><td>${pv((c10 || {}).mean)}</td>
+        <td>${c10 ? c10.win + '%' : '—'}<span class="dim"> n=${c10 ? c10.n : 0}</span></td>
+        <td class="dim" style="white-space:normal" title="${esc(nrWhy)}">${nrTxt}</td></tr>`;
+    }).join('') + '</tbody>';
+  // 注意：max-height 写在 HTML 的 .scroll 容器上，不要在这里改 parentNode.style ——
+  // ① 冗余；② `parentNode` 在测试的 stub DOM 里不存在，会静默中断整页渲染
+  //   （renderEvi/renderTrack/renderNote 全不执行，页面看起来「只渲染了一半」）。
+
+  // 主线观察：一条合格信号都没有的线，把「差在哪」摆出来
+  const miss = mains.filter(x => !x.n && x.near);
+  el('hmiss').innerHTML = miss.length
+    ? `<thead><tr><th>主线</th><th>当前阶段</th><th>最近一次</th><th>板块</th><th>波次</th>
+        <th>首波</th><th>回调</th><th>差在哪</th></tr></thead><tbody>`
+      + miss.map(x => {
+        const n = x.near;
+        return `<tr><td><b>${esc(x.main)}</b></td>
+          <td><span class="tag st-mid">${esc(x.cur_phase || '—')}</span></td>
+          <td class="dim">${esc(n.ci_day || '')}${n.days_since ? `<span class="dim">（${n.days_since}日前）</span>` : ''}</td>
+          <td>${esc(n.board || '')}</td>
+          <td>${n.leg ? '第' + n.leg + '波' : (n.state === 'down' ? '<span class="down">下跌</span>' : '—')}</td>
+          <td>${pv(n.prev_gain === null || n.prev_gain === undefined ? null : n.prev_gain * 100)}</td>
+          <td>${pv(n.pullback === null || n.pullback === undefined ? null : n.pullback * 100)}</td>
+          <td class="why">${(n.fails || []).map(esc).join('；') || '全部达标（但未入池，见上方口径）'}</td></tr>`;
+      }).join('') + '</tbody>'
+    : '<tbody><tr><td class="dim">每条主线都有过合格信号</td></tr></tbody>';
+
+  // 筛选下拉：只在选项集合变化时重建，否则每轮轮询会把用户选的项冲掉
+  const rebuild = (sel, vals, label) => {
+    const cur = vals.join('|');
+    if (sel.dataset.vals === cur) return;
+    const old = sel.value;
+    sel.innerHTML = `<option value="">${label}</option>` + vals.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('');
+    sel.dataset.vals = cur;
+    if (vals.includes(old)) sel.value = old;
+  };
+  rebuild(el('hmainf'), [...new Set(HROWS.map(r => r.main).filter(Boolean))], '全部主线');
+  rebuild(el('hyearf'), [...new Set(HROWS.map(r => (r.day || '').slice(0, 4)).filter(Boolean))].sort(), '全部年份');
+  renderHistRows();
+}
+
+function renderHistRows() {
+  const f = HFILTER;
+  const rows = HROWS.filter(r => (!f.main || r.main === f.main)
+    && (!f.year || (r.day || '').startsWith(f.year))
+    && (!f.onlySig || r.c10 !== null && r.c10 !== undefined))
+    .slice().reverse();
+  el('hns').textContent = `显示 ${rows.length} / ${HROWS.length} 行`;
+  el('hrow').innerHTML = `<thead><tr><th>入场日</th><th>板块</th><th>主线</th><th>波次</th>
+    <th>首波</th><th>回调</th><th>中继</th><th>强度</th><th>入选（等权）</th>
+    <th>组合T+5</th><th>组合T+10</th><th>至今</th></tr></thead><tbody>`
+    + rows.map(r => `<tr>
+      <td class="dim">${r.day || ''}</td>
+      <td><b>${esc(r.name || r.board)}</b>${r.cd ? `<span class="dim" title="本轮行情的止跌点，波次从这里开始数"> 止跌${r.cd.slice(5)}</span>` : ''}</td>
+      <td class="dim">${esc(r.main || '—')}${r.dir ? '<span class="dim">·' + esc(r.dir) + '</span>' : ''}</td>
+      <td>第${r.leg || 2}波</td>
+      <td>${pv(r.pg === null || r.pg === undefined ? null : r.pg * 100)}</td>
+      <td>${pv(r.pb === null || r.pb === undefined ? null : r.pb * 100)}</td>
+      <td>${r.rl === 'up' ? '<span class="tag st-ok">上涨中继</span>'
+        : (r.rl === 'down' ? '<span class="tag st-mid">下跌中继</span>'
+          : '<span class="dim">—</span>')}</td>
+      <td><span class="tag ${r.tag === '强' ? 'st-sig' : 'st-ok'}">${esc(r.tag || '')}</span></td>
+      <td class="why">${(r.picks || []).map(p => `${esc(p.n)}<span class="dim">${p.r10 === null || p.r10 === undefined ? '' : ' ' + (p.r10 * 100).toFixed(1) + '%'}</span>`).join('、')}</td>
+      <td>${pv(r.c5 === null || r.c5 === undefined ? null : r.c5 * 100)}</td>
+      <td>${pv(r.c10 === null || r.c10 === undefined ? null : r.c10 * 100)}</td>
+      <td>${pctOrToday(r.cx === null || r.cx === undefined ? null : r.cx * 100, !!HIST_DAY && r.day === HIST_DAY)}</td>
+    </tr>`).join('') + '</tbody>';
+}
+
+function renderNote(m) {
+  const r = m.rules || {};
+  el('note').innerHTML = `
+  <div>· <b>「第几波」怎么数</b>：先找<b>本轮行情的止跌点</b>——创 ${r.cycle_lb || 60} 日新低、且相对 250 日最高点
+    跌够 ${Math.round((r.cycle_drop || .15) * 100)}%（没跌够的只是回调，不叫止跌）、之后反弹
+    ${Math.round((r.confirm || .06) * 100)}% 确认且不再破低。波次从止跌点开始数，<b>不是按窗口数 zigzag 腿</b>
+    ——腿序号是窗口的函数，同一条腿今天第 2 波、明天第 5 波，那样没法跟人对话。</div>
+  <div>· <b>中继 vs 新一波</b>：相邻两波之间回调不足 ${Math.round((r.merge_pb || .1) * 100)}%、且低点抬高的，
+    算<b>上涨中继</b>，并进上一波、不另起一波；回调够深才编号 +1。判断中继性质看最近两波的高低点：
+    高点抬高+低点抬高=上涨中继（还能拿）、高点降低+低点降低=<b>下跌中继</b>（反弹不是新一波）。
+    例：影视院线 7-24 止跌 → 第1波 +17.3% → 回调 12.5%（够深，分开）→ 第2波 +19.0%（内含两次 6%/8% 浅回调，
+    算上涨中继）→ 现在是<b>第 3 波</b>。</div>
+  <div>· <b>趋势闸门（硬否决）</b>：现价 vs MA60、现价 vs MA120、MA60 近 20 日斜率、距 250 日高点回撤，
+    四项投票 ≥+2 上升、≤−2 下跌。判为<b>下跌趋势就直接不出信号</b>——zigzag 在下跌趋势里照样画得出
+    「上升腿」，但那是反抽，K 线上没有参与价值（CPO：2026-06-25 见顶后 −44%，四项全负，一条信号都不给）。</div>
+  <div>· <b>入选</b>：所处波次在第 ${(r.stage || [2, 4])[0]}~${(r.stage || [2, 4])[1]} 波、首波涨幅 ≥${Math.round((r.prev_min || .1) * 100)}%、
+    回调 ≤${Math.round((r.pb_max || .15) * 100)}%、未跌破本波起点、确认日距今 ≤${r.max_age || 3} 个交易日；
+    已涨超 ${Math.round((r.chase_max || .08) * 100)}% 仍显示但标「追高」。首波不参与（实测 T+10 −1.68%/胜率 27%）。</div>
+  <div>· <b>历史回补怎么算的</b>：每个历史日都当「今天」，只回看<b>当时那 ${m.hist && m.hist.meta && m.hist.meta.win || 120} 根</b>判一遍
+    （与盘中同一个函数），再用<b>当时的价格</b>选股。不是「把窗口拉长」——波次锚在止跌点上，
+    拿 1000 根一次性判会把上一轮的碎腿混进来。</div>
+  <div>· <b>回补的已知偏差</b>：成分股用的是<b>今天的</b>成分表（数据源只给当前成分）。后上市的票取不到当时价，
+    会自动排除；但期间调入/调出的票会造成<b>幸存者偏差</b>。所以回补台账只当<b>结构演示</b>，
+    不当策略业绩；真实业绩看下面「当日增量」那条从今天开始积累的线。</div>
+  <div>· <b>组合 vs 板块</b>：T+5/T+10 是<b>等权入选票</b>的口径；「板块 T+10」是对照，
+    用来看「是选股选对了，还是板块本身在涨」。</div>
+  <div>· <b>选股</b>：板块内按首波涨幅/回撤/额占比的<b>分位</b>打分（中档最好，两端扣分），
+    排除尾部后等权取前 ${r.keep || 5} 只；被排除的票连同原因一起列出。</div>
+  <div>· <b>不做什么</b>：不推单只「龙头」（实测无效）、不做盘中逐笔触发（日线级结构）、不给买卖点与仓位。</div>
+  <div>· <b>「今」</b>：入场日就是当前数据日时，「至今」恒为 0，页面写「今」而不是 0.00%（后者看起来像没算）。</div>
+  <div>· <b>不构成买卖建议</b>：波次与「上涨/下跌中继」是<b>结构识别</b>，不是预测；不给买卖点、不给仓位、
+    不做盘中逐笔触发（这是日线级结构，最快 T+1 才能确认）。</div>
+  <div>· 数据源：本地通达信 TQ（板块与个股日 K、成分股、证券名称）。${m.note || ''}</div>`;
+}
+
+async function load() {
+  try {
+    const r = await fetch('/api/data', { cache: 'no-store' });
+    const ct = (r.headers.get('content-type') || '');
+    if (!/json/i.test(ct)) {
+      const t = (await r.text()).slice(0, 60);
+      throw new Error(`返回的不是 JSON（HTTP ${r.status} · ${ct || '无 content-type'}）：${t}`);
+    }
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const d = await r.json();
+    const m = (d.modules || {}).m35;
+    if (!m) {
+      el('ov').innerHTML = '<div class="empty">m35 尚未产出（服务刚启动？首轮需十几秒：要取候选成分股 K）</div>';
+      return;
+    }
+    el('hday').textContent = m.day || '—';
+    el('hms').textContent = (m.ms || '—') + 'ms';
+    el('hhm').textContent = m.hm || '—';
+    const bd = ((d.session || {}).bar_day || '').replace(/^(\d{4})(\d{2})(\d{2})$/, '$1-$2-$3');
+    el('hlag').innerHTML = (bd && m.day && bd !== m.day)
+      ? '<span class="dim">（盘中：信号按上一完整交易日收盘算，T+1 才确认）</span>' : '';
+    // 失败必须看得见：否则「慢」和「挂」在页面上长得一样
+    el('herr').innerHTML = m.err ? `<div class="panel" style="border-color:rgba(255,159,67,.55);background:rgba(255,159,67,.07)">
+        <b class="warn">本轮计算失败</b> <span class="dim">${esc(m.err_hm || m.hm || '')}</span> · ${esc(m.err)}
+        ${(m.boards && m.boards.length) ? '<div class="note">下面显示的是<b>上一次成功</b>的候选与台账，不是这一轮的。</div>' : ''}
+      </div>` : '';
+    renderOv(m); renderCand(m); renderHist(m); renderEvi(m); renderTrack(m); renderNote(m);
+  } catch (e) {
+    el('hhm').innerHTML = `<span class="warn">拉取失败：${e.message}</span>`;
+    if (!el('ov').innerHTML) {
+      el('ov').innerHTML = `<div class="empty warn">数据没拉到：${e.message}<br>
+        <span class="dim">空页面通常意味着请求没打到接口（路由/端口），先看 /api/diag/quote。</span></div>`;
+    }
+  }
+}
+// 筛选只在用户改动时重绘明细（不重跑整页、不重取数）
+const bindF = (id, key, prop) => {
+  const e = el(id);
+  if (!e || !e.addEventListener) return;
+  e.addEventListener('change', (ev) => {
+    HFILTER[key] = prop === 'checked' ? !!ev.target.checked : ev.target.value;
+    renderHistRows();
+  });
+};
+bindF('hmainf', 'main', 'value');
+bindF('hyearf', 'year', 'value');
+bindF('hsigf', 'onlySig', 'checked');
+
+load();
+setInterval(load, 30000);
+</script>
+</body>
+</html>

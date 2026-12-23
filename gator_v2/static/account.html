@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>模拟账户与账本 · 鳄鱼派盯盘 {{VER}}</title>
+<style>
+  :root{--bg:#0b0e14;--panel:#141a24;--panel2:#1b2330;--line:#263043;--txt:#dce3ec;
+    --dim:#7e8898;--up:#ff4d4f;--down:#22c55e;--flat:#9aa4b2;--gold:#e8b339;--blue:#4d9fff}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--txt);font:13px/1.5 "Segoe UI",system-ui,sans-serif;padding:14px 18px}
+  header{display:flex;align-items:baseline;gap:14px;margin-bottom:12px;flex-wrap:wrap}
+  h1{font-size:18px;color:var(--gold)}
+  h3{font-size:14px;color:var(--gold);margin-bottom:8px}
+  .ts{color:var(--dim);font-size:11px}
+  .num{font-variant-numeric:tabular-nums}
+  a{color:var(--blue);text-decoration:none;font-size:12px}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:12px}
+  .hint{font-size:10px;color:var(--dim);line-height:1.75}
+  .pill{display:inline-block;padding:1px 7px;border-radius:9px;font-size:10px;border:1px solid var(--line);color:var(--dim)}
+  .ok{color:var(--down)} .warn{color:var(--gold)} .bad{color:var(--up)}
+  table{border-collapse:collapse;width:100%}
+  td,th{padding:6px 8px;text-align:left;border-bottom:1px dashed var(--line);font-size:12px}
+  th{color:var(--dim);font-weight:400;font-size:11px;white-space:nowrap}
+  .card-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px;margin-bottom:12px}
+  .acc-card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+  .acc-card h3{color:var(--gold);font-size:14px;margin-bottom:6px}
+  .val{font-size:22px;font-weight:800}
+  .sub{display:flex;gap:14px;flex-wrap:wrap;margin-top:6px;font-size:11px;color:var(--dim)}
+  .sub b{color:var(--txt)}
+  .err{color:var(--up);font-size:12px;padding:8px 0}
+  .small-table td,.small-table th{padding:3px 6px;font-size:11px}
+</style>
+</head>
+<body>
+<header>
+  <h1>💰 模拟账户与账本</h1>
+  <span class="ts" id="head_meta">数据加载中…</span>
+  <span style="flex:1"></span>
+  <a href="/account">模拟账户</a>
+  <a href="/position">持仓跟踪 →</a>
+  <a href="/auction">集合竞价</a>
+  <a href="/track">候选池</a>
+  <a href="/hero">主线引擎</a>
+  <a href="/">← 返回主盯盘</a>
+</header>
+
+<div id="err_box" class="err" style="display:none"></div>
+
+<div class="panel" id="season_panel"><div class="ts">赛季与纪律加载中…</div></div>
+
+<div class="panel" id="verify_panel"><div class="ts">待验证项加载中…</div></div>
+
+<div class="card-grid" id="account_cards"></div>
+
+<div class="panel" id="targets_panel">
+  <h3>🎯 19 标的专属对账清单（6 指数 + 4 实盘持仓 + 3 旧基准 + 4 机会池 + 2 当日新增）</h3>
+  <div class="ts" id="targets_meta">加载中…</div>
+  <table style="margin-top:6px">
+    <thead>
+      <tr><th>#</th><th>分组</th><th>代码</th><th>名称</th><th>现价</th><th>今日涨跌</th><th>昨收</th><th>来源</th><th>口径</th></tr>
+    </thead>
+    <tbody id="targets_body">
+      <tr><td colspan="9" class="ts" style="text-align:center;padding:12px">加载中…</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<div class="panel">
+  <h3>📋 账本明细（append-only · 15:05 收盘勾稽）</h3>
+  <table>
+    <thead>
+      <tr><th>as_of</th><th>日期</th><th>账户</th><th>slot</th><th>现金</th><th>市值</th>
+          <th>总资产</th><th>当日盈亏</th><th>仓位率</th><th>勾稽状态</th></tr>
+    </thead>
+    <tbody id="ledger_body">
+      <tr><td colspan="10" class="ts" style="text-align:center;padding:16px">加载中…</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<div class="panel">
+  <h3>🧾 订单流水（append-only）</h3>
+  <table>
+    <thead>
+      <tr><th>日期</th><th>时间</th><th>账户</th><th>方向</th><th>代码</th><th>名称</th>
+          <th>价格</th><th>股数</th><th>金额</th><th>状态</th><th>备注</th></tr>
+    </thead>
+    <tbody id="order_body">
+      <tr><td colspan="11" class="ts" style="text-align:center;padding:16px">加载中…</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<script>
+const esc = s => String(s ?? '').replace(/[&<>"']/g, m => (
+  {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+const money = v => (v === null || v === undefined || isNaN(v)) ? '—'
+  : Number(v).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const pct = v => (v === null || v === undefined || isNaN(v)) ? '—' : (Number(v) * 100).toFixed(2) + '%';
+
+async function loadAccountData() {
+  const errBox = document.getElementById('err_box');
+  try {
+    // 8643 页面也优先取 8644 账户服务（新赛季 S1/作废/纪律规则由 8644 产出），失败回落同源
+    let res = null;
+    const urls = location.port === '8644'
+      ? ['/api/account?_=' + Date.now()]
+      : ['http://127.0.0.1:8644/api/account?_=' + Date.now(), '/api/account?_=' + Date.now()];
+    for (const u of urls) {
+      try { const r = await fetch(u, {cache: 'no-store'}); if (r.ok) { res = r; break; } } catch (e) {}
+    }
+    if (!res) throw new Error('8644/8643 /api/account 均不可达');
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.err || '接口返回 ok=false');
+    errBox.style.display = 'none';
+
+    const la = data.ledger_audit || {};
+    document.getElementById('head_meta').textContent =
+      `报价 as_of ${data.as_of} · 数据源 ${data.src} · 账本勾稽 ${la.rows??'--'} 行 最大差 ¥${Number(la.max_abs_cash_plus_mv_minus_total||0).toFixed(2)} · ${data.note || ''}`;
+
+    const vs = data.verify_status || {};
+    const sr = vs.shadow_run || {}, at = vs.auction_trace || {};
+    document.getElementById('verify_panel').innerHTML = `
+      <h3>⏳ 待验证项（单列，不冒充已完成）</h3>
+      <div class="ts">影子运行：<span class="warn">${esc(sr.note || '待 2026-12-23 起连续 5 日影子运行验证')}</span></div>
+      <div class="ts">竞价留痕：<span class="warn">${esc(at.note || '待 2026-12-23 09:15–09:25 实跑验证')}</span></div>`;
+
+    // 1) 账户卡片（全部来自 /api/account，无任何静态金额）
+    const sn = data.season || {}, ru = data.rules || {};
+    const voidSet = new Set((sn.voided_orders || []).map(o => o.order_id));
+    document.getElementById('season_panel').innerHTML = `
+      <h3>🏁 当前赛季 ${esc(sn.current || '--')}（上一赛季 ${esc(sn.prev || '--')}）· 模拟仓纪律硬拦截</h3>
+      <div class="ts">开季 ${esc(sn.started_at || '--')} · ${esc(sn.reason || '')}</div>
+      <div style="margin-top:6px">已作废订单 <b class="bad">${sn.voided_n ?? (sn.voided_orders||[]).length}</b> 笔：
+        ${(sn.voided_orders || []).map(o => `#${esc(o.order_id)} ${esc(o.account_id)}仓 ${esc(o.code)} @${esc(o.hm)}`).join('；') || '无'}
+        <span class="ts">（旧行 append-only 保留，以 sim_void 登记作废）</span></div>
+      <div class="hint" style="margin-top:6px">
+        决策时点仅 ${esc((ru.decision_slots || []).join(' / '))}（±${esc(ru.slot_tolerance_min ?? '--')}min）·
+        午休 11:30–13:00 禁成交 · 15:05 后/周末禁成交 ·
+        A 账户：非「增仓日」或四层过滤未过禁开仓 ·
+        C 账户：成交后仓位封顶 50% 硬拦截 ·
+        ${esc(ru.fill_rule || '')}
+      </div>`;
+    document.getElementById('account_cards').innerHTML = (data.accounts || []).map(acc => {
+      const pnlCls = acc.daily_pnl >= 0 ? 'var(--up)' : 'var(--down)';
+      const posRows = (acc.positions || []).map(p => `
+        <tr>
+          <td>${esc(p.code)}</td><td>${esc(p.name || '')}</td>
+          <td class="num">${money(p.cost_price)}</td><td class="num">${money(p.price)}</td>
+          <td class="num">${esc(p.shares)}</td><td class="num">${money(p.market_value)}</td>
+          <td class="num" style="color:${(p.pnl_pct||0)>=0?'var(--up)':'var(--down)'}">${p.pnl_pct == null ? '—' : (p.pnl_pct>=0?'+':'') + Number(p.pnl_pct).toFixed(2) + '%'}</td>
+        </tr>`).join('');
+      return `
+      <div class="acc-card">
+        <h3>${esc(acc.name)} <span class="pill">${esc(acc.account_id)}</span></h3>
+        <div class="val num">¥${money(acc.total_assets)}</div>
+        <div class="sub">
+          <span>现金 <b>¥${money(acc.cash)}</b></span>
+          <span>市值 <b>¥${money(acc.market_value)}</b></span>
+          <span>仓位 <b>${pct(acc.positions_pct)}</b></span>
+          <span>当日盈亏 <b style="color:${pnlCls}">${acc.daily_pnl >= 0 ? '+' : ''}${money(acc.daily_pnl)}</b></span>
+          <span>最大回撤 <b>${pct(acc.max_drawdown)}</b></span>
+        </div>
+        <div class="hint" style="margin-top:6px">
+          模型：${esc(acc.model_type)} · 本金 ¥${money(acc.principal)}<br>
+          快照：${esc(acc.last_snapshot_as_of || '—')} [${esc(acc.last_snapshot_slot || '—')}] ·
+          <span class="${String(acc.audit_status||'').startsWith('已勾稽') ? 'ok' : 'warn'}">${esc(acc.audit_status || '待勾稽')}</span><br>
+          ${esc(acc.note || '')}
+        </div>
+        <table class="small-table" style="margin-top:8px">
+          <thead><tr><th>代码</th><th>名称</th><th>成本</th><th>现价</th><th>股数</th><th>市值</th><th>盈亏</th></tr></thead>
+          <tbody>${posRows || '<tr><td colspan="7" class="ts">无持仓</td></tr>'}</tbody>
+        </table>
+      </div>`;
+    }).join('');
+
+    // 2) 账本
+    const tbody = document.getElementById('ledger_body');
+    if (!data.ledger || !data.ledger.length) {
+      tbody.innerHTML = '<tr><td colspan="10" class="ts" style="text-align:center;padding:16px">暂无账本记录</td></tr>';
+    } else {
+      tbody.innerHTML = data.ledger.map(r => `
+        <tr>
+          <td class="ts">${esc(r.as_of || '')}</td>
+          <td>${esc(r.day)}</td><td><b>${esc(r.account_id)}</b></td>
+          <td><span class="pill">${esc(r.slot || '')}</span></td>
+          <td class="num">${r.cash == null ? '—' : '¥' + money(r.cash)}</td>
+          <td class="num">${r.market_value == null ? '—' : '¥' + money(r.market_value)}</td>
+          <td class="num" style="color:var(--gold)">¥${money(r.total_assets)}</td>
+          <td class="num" style="color:${r.daily_pnl >= 0 ? 'var(--up)' : 'var(--down)'}">${r.daily_pnl >= 0 ? '+' : ''}${money(r.daily_pnl)}</td>
+          <td class="num">${pct(r.positions_pct)}</td>
+          <td class="${String(r.audit_status||'').startsWith('已勾稽') ? 'ok' : 'warn'}">${esc(r.audit_status || '')}</td>
+        </tr>`).join('');
+    }
+
+    // 3) 订单
+    const ob = document.getElementById('order_body');
+    if (!data.orders || !data.orders.length) {
+      ob.innerHTML = '<tr><td colspan="11" class="ts" style="text-align:center;padding:16px">暂无订单</td></tr>';
+    } else {
+      ob.innerHTML = data.orders.map(o => `
+        <tr>
+          <td>${esc(o.day)}</td><td>${esc(o.hm || '')}</td><td><b>${esc(o.account_id)}</b></td>
+          <td>${esc(o.direction)}</td><td>${esc(o.code)}</td><td>${esc(o.name || '')}</td>
+          <td class="num">${money(o.price)}</td><td class="num">${esc(o.shares)}</td>
+          <td class="num">¥${money(o.amount)}</td>
+          <td>${esc(o.status)}${voidSet.has(o.order_id) ? ' <span class="bad">（已作废·S1登记）</span>' : ''}</td>
+          <td class="ts">${esc(o.note || '')}${o.season ? ' · 赛季' + esc(o.season) : ''}</td>
+        </tr>`).join('');
+    }
+  } catch (e) {
+    errBox.style.display = 'block';
+    errBox.textContent = '加载失败：' + e.message;
+  }
+}
+async function loadTargets() {
+  try {
+    const urls = location.port === '8644'
+      ? ['/api/sim/targets?_=' + Date.now()]
+      : ['http://127.0.0.1:8644/api/sim/targets?_=' + Date.now()];
+    let data = null;
+    for (const u of urls) {
+      try { const r = await fetch(u, {cache: 'no-store'}); if (r.ok) { data = await r.json(); break; } } catch (e) {}
+    }
+    if (!data || !data.ok) throw new Error('19 标的接口不可达');
+    const GN = {index:'指数', position:'实盘持仓', position_ref_legacy:'旧基准', opportunity_pool:'机会池', opportunity_pool_new:'当日新增'};
+    document.getElementById('targets_meta').textContent =
+      `时点 ${data.as_of} · 覆盖 ${data.n_ok}/${data.n} 只 · 报价源 ${data.quote_src || '--'} · 全部为实时值与来源/口径，无占位`;
+    document.getElementById('targets_body').innerHTML = (data.items || []).map((r, i) => {
+      const pc = r.pct == null ? 'var(--flat)' : r.pct > 0 ? 'var(--up)' : r.pct < 0 ? 'var(--down)' : 'var(--flat)';
+      return `<tr>
+        <td class="num ts">${i+1}</td>
+        <td class="ts">${GN[r.group] || r.group}</td>
+        <td>${esc(r.code)}</td><td>${esc(r.name)}</td>
+        <td class="num">${r.price == null ? '--' : Number(r.price).toFixed(2)}</td>
+        <td class="num" style="color:${pc}">${r.pct == null ? '--' : (r.pct>0?'+':'') + Number(r.pct).toFixed(2) + '%'}</td>
+        <td class="num ts">${r.last_close == null ? '--' : Number(r.last_close).toFixed(2)}</td>
+        <td class="ts">${esc(r.source || '--')}</td>
+        <td class="ts">${esc(r.scope || '--')}</td>
+      </tr>`;
+    }).join('') || '<tr><td colspan="9" class="ts">无数据</td></tr>';
+  } catch (e) {
+    document.getElementById('targets_meta').textContent = '加载失败：' + e.message;
+  }
+}
+loadAccountData();
+loadTargets();
+setInterval(loadAccountData, 10000);
+setInterval(loadTargets, 30000);
+</script>
+</body>
+</html>

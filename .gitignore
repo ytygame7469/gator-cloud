@@ -1,0 +1,83 @@
+# 运行产物
+archive/
+logs/
+ai_reports/
+_probe/
+
+# 工作区数据
+.workbuddy/
+
+# 密钥与个人配置（仓库只提交模板）
+watch_config.json
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+
+# 系统
+Thumbs.db
+.DS_Store
+*.log
+
+# ---- gator_v2 盘中运行时状态 ----
+# 这些是秒级~分钟级变动的中间产物，程序启动后自行重建；
+# 提交进来只会让每次 commit 都是几十万行 diff（tick_feed 3s 一写）。
+gator_v2/data/tick_feed.json
+gator_v2/data/prod_snapshot.json
+gator_v2/data/tracklist.json
+gator_v2/data/cap_base.json
+gator_v2/data/alert_watch.json
+gator_v2/data/daban_pool.json
+gator_v2/data/theme_cache.json
+gator_v2/data/theme_cache.bak
+gator_v2/data/pick_signal_log.json
+# 历史回补台账：离线跑 `python -X utf8 -m gator_v2.pick_backfill` 生成（几 MB、几百行），
+# 与当天行情绑定，提交进来只会堆积过期数据；页面缺它时会给出重跑指引。
+gator_v2/data/pick_backfill.json
+gator_v2/data/gator.db
+gator_v2/data/gator.db-shm
+gator_v2/data/gator.db-wal
+gator_v2/data/track_hist/
+gator_v2/data/review/
+gator_v2/data/etf_universe.json
+gator_v2/data/etf_nav.json
+gator_v2/data/auction_report/
+gator_v2/data/ml_base.json
+# v5.9.5 TICK 全量存档（tick_arch_loop 5s 一轮、40 只票/轮，一天几 MB）
+# 与分钟级判定快照。都是「当天才有意义」的复盘原料，页面缺它时给空态即可。
+gator_v2/data/tick_archive/
+gator_v2/data/tick_analysis/
+backup_gator_v2_*/
+# 交付/证据与持仓明细（三轮复验 R7：含个人持仓/当日快照，绝不入仓）
+gator_v2/data/20261222/
+gator_v2/data/position_archive/
+gator_v2/data/sim/
+.gator_private/
+private_positions*.json
+private_holdings*.json
+reports/rework*/
+# 四轮返修 F1：返修/复验报告可能含实盘持仓与运营细节，仅本地留档，绝不入仓
+REWORK*_REPORT*.md
+REWORK*_REVIEW*.md
+*_REVIEW_*.md
+# 收尾：数据账本 / 接口快照 / 盘点报告不入仓（仅本地留档）
+gator_v2/data/daily_archive.json
+gator_v2/data/hero_engine.json
+gator_v2/data/hist_sentiment.json
+gator_v2/data/theme_signal_log.json
+gator_v2/data/zt_ledger.jsonl
+gator_api_snapshot_20261217.json
+gator_v2_inventory_20261217.md
+
+# 定时任务竞价留痕（数据，不入仓）
+gator_v2/data/auction_trace/
+
+# 纯云端版运行时
+watch_config.json
+gator_v2/data/auction_trace/
+*.db
+*.db-shm
+*.db-wal
+data/

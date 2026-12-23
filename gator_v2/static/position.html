@@ -1,0 +1,647 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>持仓股跟踪 · 鳄鱼派盯盘 {{VER}}</title>
+<style>
+  :root{--bg:#0b0e14;--panel:#141a24;--panel2:#1b2330;--line:#263043;--txt:#dce3ec;
+    --dim:#7e8898;--up:#ff4d4f;--down:#22c55e;--flat:#9aa4b2;--gold:#e8b339;--blue:#4d9fff}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--txt);font:13px/1.5 "Segoe UI",system-ui,sans-serif;padding:14px 18px}
+  header{display:flex;align-items:baseline;gap:14px;margin-bottom:12px;flex-wrap:wrap}
+  h1{font-size:18px;color:var(--gold)}
+  .ts{color:var(--dim);font-size:11px}
+  .num{font-variant-numeric:tabular-nums}
+  a{color:var(--blue);text-decoration:none;font-size:12px}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:12px}
+  .hint{font-size:10px;color:var(--dim);line-height:1.75}
+  .badge{display:inline-block;font-size:10px;border:1px solid;border-radius:4px;padding:0 6px;white-space:nowrap}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  .chip{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:2px 8px;font-size:11px}
+  table{border-collapse:collapse;width:100%}
+  td,th{padding:4px 7px;text-align:left;border-bottom:1px dashed var(--line);font-size:12px}
+  th{color:var(--dim);font-weight:400;font-size:11px;white-space:nowrap}
+  .risk-bar{background:linear-gradient(90deg,rgba(255,77,79,.18),rgba(255,77,79,.04));
+    border:1px solid rgba(255,77,79,.55);border-radius:12px;padding:10px 14px;margin-bottom:12px}
+  .pos-card{background:var(--panel);border:1px solid var(--line);border-radius:12px;
+    padding:12px 14px;margin-bottom:10px}
+  .pos-card.lv-stop{border-color:rgba(255,77,79,.7);background:linear-gradient(180deg,var(--panel),rgba(255,77,79,.07))}
+  .pos-card.lv-cut{border-color:rgba(255,159,67,.6)}
+  input,select,textarea{background:var(--panel2);border:1px solid var(--line);color:var(--txt);
+    border-radius:6px;padding:5px 8px;font-size:12px;font-family:inherit}
+  input:focus,select:focus{outline:none;border-color:var(--blue)}
+  button{background:var(--panel2);border:1px solid var(--line);color:var(--txt);border-radius:6px;
+    padding:5px 12px;font-size:12px;cursor:pointer;font-family:inherit}
+  button:hover{border-color:var(--blue);color:var(--blue)}
+  button.primary{background:rgba(255,77,79,.15);border-color:rgba(255,77,79,.6);color:var(--up);font-weight:600}
+  button.del{color:var(--dim);padding:2px 8px;font-size:11px}
+  button.del:hover{color:var(--down);border-color:var(--down)}
+  .kv{display:flex;gap:16px;flex-wrap:wrap;font-size:11.5px}
+  .kv div{min-width:88px}
+  .kv b{display:block;font-size:13px;font-weight:700}
+  .verdict{font-weight:800;font-size:13px}
+  .v-止损{color:var(--down)}
+  .v-减仓{color:#ff9f43}
+  .v-观察{color:var(--gold)}
+  .v-持有{color:var(--txt)}
+  .v-可加仓{color:var(--up)}
+  .sep{border-top:1px dashed var(--line);margin:8px 0}
+</style>
+</head>
+<body>
+<header>
+  <h1>💼 持仓股跟踪</h1>
+  <span class="ts" id="page_date">日期 --</span>
+  <span class="ts" id="cost_basis">成本口径加载中…</span>
+  <span class="ts">五层分析（损益/大盘/板块/技术/量能）· 板块数据来自通达信本地</span>
+  <span style="flex:1"></span>
+  <span class="ts" id="note"></span>
+  <a href="/account">模拟账户 →</a>
+  <a href="/position">持仓跟踪</a>
+  <a href="/auction">集合竞价 →</a>
+  <a href="/track">候选池 →</a>
+  <a href="/hero">主线引擎 →</a>
+  <a href="/theme">主线跟踪 →</a><a href="/pick">选股跟踪</a><a href="/mainline">主线结构</a>
+  <a href="/">← 返回主盯盘</a>
+</header>
+<div id="body"><div class="panel hint">加载中…</div></div>
+
+<script>
+const $=id=>document.getElementById(id);
+const pct=v=>v==null?'--':(v>0?'+':'')+Number(v).toFixed(2)+'%';
+const pcol=v=>v==null?'var(--dim)':(v>0?'var(--up)':v<0?'var(--down)':'var(--flat)');
+const num=v=>v==null?'--':Number(v).toFixed(2);
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+// 8643 页面优先取 8644（补齐 m29.date/cost_basis 等展示元数据 + m28 指标），失败回落同源
+async function apiData(){
+  const urls = location.port==='8644' ? ['/api/data'] : ['http://127.0.0.1:8644/api/data','/api/data'];
+  for(const u of urls){
+    try{ const r=await fetch(u,{cache:'no-store'}); if(r.ok) return await r.json(); }catch(e){}
+  }
+  throw new Error('8644/8643 /api/data 均不可达');
+}
+
+// ===== 新增 / 编辑表单 =====
+function form(m){
+  return `<div class="panel">
+    <div class="row" style="align-items:center;margin-bottom:8px">
+      <span style="font-weight:700;color:var(--gold)">＋ 添加 / 修改持仓</span>
+      <span class="ts">同一代码重复提交＝修改成本、股数与备注</span>
+    </div>
+    <div class="row">
+      <input id="f_code" placeholder="代码 如 600519" maxlength="6" style="width:120px">
+      <input id="f_cost"  placeholder="成本价*" style="width:100px">
+      <input id="f_low"   placeholder="成本区下沿" style="width:110px">
+      <input id="f_high"  placeholder="成本区上沿" style="width:110px">
+      <input id="f_shares" placeholder="股数(可选)" style="width:100px">
+      <input id="f_date"  placeholder="建仓日 YYYYMMDD" style="width:145px">
+      <input id="f_note"  placeholder="备注(可选)" style="width:170px">
+      <button class="primary" onclick="addPos()">添加 / 保存</button>
+      <span class="ts" id="fmsg"></span>
+    </div>
+    <div class="hint" style="margin-top:6px">
+      成本价为必填（用于算盈亏与止损）；成本区可选，用于判断现价是否还在成本带内。
+      行业与板块内排名由通达信本地板块数据自动反查，无需手工填。
+    </div></div>`;
+}
+
+async function addPos(){
+  const code=($('f_code').value||'').trim();
+  const cost=($('f_cost').value||'').trim();
+  const msg=$('fmsg');
+  if(!/^\d{6}$/.test(code)){msg.style.color='var(--down)';msg.textContent='代码必须是6位数字';return;}
+  if(!cost||isNaN(Number(cost))||Number(cost)<=0){msg.style.color='var(--down)';msg.textContent='成本价必填且>0';return;}
+  const body={code:code, cost:Number(cost),
+    cost_low:$('f_low').value||null, cost_high:$('f_high').value||null,
+    shares:$('f_shares').value||null, open_date:$('f_date').value||null,
+    note:$('f_note').value||null};
+  msg.style.color='var(--dim)'; msg.textContent='保存中…';
+  try{
+    const r=await fetch('/api/position',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify(body)});
+    const j=await r.json();
+    if(j.ok){
+      msg.style.color='var(--up)';
+      msg.textContent='已保存 '+code+(j.saved&&j.saved.name?' '+j.saved.name:'');
+      ['f_code','f_cost','f_low','f_high','f_shares','f_date','f_note'].forEach(x=>$(x).value='');
+      setTimeout(tick,800);
+    }else{msg.style.color='var(--down)';msg.textContent='失败: '+(j.msg||'未知');}
+  }catch(e){msg.style.color='var(--down)';msg.textContent='请求失败: '+e.message;}
+}
+
+async function delPos(code,name){
+  if(!confirm('确认删除持仓 '+name+' ('+code+') ？\n成本记录将一并移除，历史快照仍保留在数据库。'))return;
+  try{
+    const r=await fetch('/api/position?code='+code,{method:'DELETE'});
+    const j=await r.json();
+    if(j.ok) setTimeout(tick,500);
+    else alert('删除失败: '+(j.msg||''));
+  }catch(e){alert('请求失败: '+e.message);}
+}
+
+// ===== 风险条（置顶，纪要要求：风险不能被埋）=====
+function riskBar(m){
+  const high=[];
+  (m.items||[]).forEach(it=>{
+    (it.risks||[]).forEach(r=>{ if(r.lvl==='high') high.push({it:it,r:r}); });
+  });
+  const stops=(m.items||[]).filter(i=>i.verdict==='止损');
+  const cuts=(m.items||[]).filter(i=>i.verdict==='减仓');
+  if(!high.length && !stops.length && !cuts.length){
+    const s=m.sum||{};
+    return `<div class="panel" style="padding:8px 14px;border-color:rgba(34,197,94,.4)">
+      <div class="row"><span class="badge" style="color:var(--down);border-color:var(--down)">无高危信号</span>
+      <span class="ts">持仓 ${s.n||0} 只 · 盈利${s.win||0} 亏损${s.loss||0} · 平均${pct(s.avg_pnl)}</span></div></div>`;
+  }
+  let rows='';
+  if(stops.length) rows+=`<div style="margin-top:4px"><b style="color:var(--down)">▸ 止损（成本+技术双破位）</b>：`+
+    stops.map(i=>`${esc(i.name)}(${i.code}) ${pct(i.pnl_pct)}`).join(' · ')+`</div>`;
+  if(cuts.length) rows+=`<div style="margin-top:4px"><b style="color:#ff9f43">▸ 建议减仓</b>：`+
+    cuts.map(i=>`${esc(i.name)} ${i.verdict_note||''}`).join(' · ')+`</div>`;
+  if(high.length) rows+=`<div style="margin-top:4px"><b style="color:var(--up)">▸ 高危信号</b>：`+
+    high.slice(0,8).map(x=>`${esc(x.it.name)}·${x.r.k}`).join(' / ')+`</div>`;
+  return `<div class="risk-bar">
+    <div class="row"><span style="font-weight:800;color:var(--up);font-size:14px">⚠ 持仓风险提示</span>
+      <span class="chip">高危 ${high.length}</span>
+      <span class="chip">止损 ${stops.length}</span>
+      <span class="chip">减仓 ${cuts.length}</span></div>
+    ${rows}</div>`;
+}
+
+// ===== 概览 =====
+function overview(m){
+  const s=m.sum||{}, mk=m.mkt||{};
+  const idx=['上证指数','深证成指','创业板指','沪深300','科创50'].filter(k=>mk[k]&&mk[k].pct!=null);
+  return `<div class="panel" style="padding:10px 14px">
+    <div class="row" style="justify-content:space-between">
+      <div class="kv">
+        <div><span class="ts">持仓</span><b>${s.n||0} 只</b></div>
+        <div><span class="ts">盈亏比</span><b><span style="color:var(--up)">${s.win||0}</span>/<span style="color:var(--down)">${s.loss||0}</span></b></div>
+        <div><span class="ts">平均盈亏</span><b style="color:${pcol(s.avg_pnl)}">${pct(s.avg_pnl)}</b></div>
+        ${s.tot_pnl!=null?`<div><span class="ts">持仓市值盈亏</span><b style="color:${pcol(s.tot_pnl)}">${pct(s.tot_pnl)}</b></div>
+        <div><span class="ts">市值</span><b>${num(s.mv)}</b></div>`:''}
+      </div>
+      <div class="kv" style="justify-content:flex-end">
+        ${idx.map(k=>`<div><span class="ts">${k}</span><b style="color:${pcol(mk[k].pct)}">${pct(mk[k].pct)}</b></div>`).join('')}
+      </div>
+    </div></div>`;
+}
+
+// ===== 单只持仓卡片 =====
+/* ===== TICK 主力行为（辅进程 3s 采样的内外盘） ===== */
+const TKC={good:'var(--up)',warn:'#ff9f43',high:'var(--down)',info:'var(--dim)'};
+
+function spark(seq,w,h,color){
+  w=w||132;h=h||30;
+  if(!seq||seq.length<2) return '';
+  const ps=seq.map(p=>p[1]);
+  const mn=Math.min(...ps),mx=Math.max(...ps),rng=(mx-mn)||1;
+  const pts=ps.map((p,i)=>{
+    const x=i/(ps.length-1)*w, y=h-2-(p-mn)/rng*(h-4);
+    return x.toFixed(1)+','+y.toFixed(1);
+  }).join(' ');
+  const c=color||(ps[ps.length-1]>=ps[0]?'var(--up)':'var(--down)');
+  return `<svg width="${w}" height="${h}" style="display:block"><polyline points="${pts}" fill="none" stroke="${c}" stroke-width="1.3"/></svg>`;
+}
+
+function tickBlock(tk){
+  if(!tk) return '';
+  const c=TKC[tk.lvl]||'var(--dim)';
+  const w1=tk.w1||{},w5=tk.w5||{};
+  const br=tk.ratio!=null?(tk.ratio*100):null;
+  // 主动买占比条：红=主动买（Outside），底=主动卖
+  const bar=br!=null?`<span style="display:inline-block;width:86px;height:7px;background:var(--down);border-radius:4px;overflow:hidden;vertical-align:middle;opacity:.85">
+      <span style="display:block;height:100%;width:${br}%;background:var(--up)"></span></span>
+      <span class="ts" style="margin-left:5px">主动买 ${br.toFixed(0)}%</span>`:'';
+  // 封板票：封单量 + 封单曲线
+  let seal='';
+  if(tk.seal){
+    const s=tk.seal;
+    seal=`<div class="row" style="gap:8px;margin-top:5px;align-items:center">
+      <span class="ts">封单</span>
+      <b class="num" style="color:${TKC[s.lvl]||'var(--dim)'}">${num(s.seal)}手</b>
+      <span class="ts" style="color:${TKC[s.lvl]||'var(--dim)'}">${esc(s.verdict)}</span>
+      ${s.chg!=null?`<span class="num ts" style="color:${s.chg>=0?'var(--up)':'var(--down)'}">${s.chg>0?'+':''}${s.chg.toFixed(1)}%</span>`:''}
+      ${s.hold_min!=null?`<span class="ts">${s.hold_min>=120?'封单极厚·吃不完':'可撑约'+s.hold_min+'分钟'}</span>`:''}
+      ${spark(s.series,110,26,'var(--gold)')}
+    </div>
+    <div class="ts" style="margin-top:2px">${esc(s.note)}</div>`;
+  }
+  // 全天累计（开盘至今）——与上面的「1分钟窗口」互补：
+  // 窗口看刚才发生了什么，累计看主力今天一共干了什么
+  let cum='';
+  if(tk.cumul && tk.cumul.ratio!=null){
+    const cu=tk.cumul;
+    const nc=cu.net>=0?'var(--up)':'var(--down)';
+    cum=`<div class="row" style="gap:9px;margin-top:5px;align-items:center;flex-wrap:wrap">
+      <span class="ts" style="font-size:10.5px;letter-spacing:1px">全天累计</span>
+      <span class="ts">买占比 <b class="num" style="color:${cu.ratio>=0.5?'var(--up)':'var(--down)'}">${(cu.ratio*100).toFixed(0)}%</b></span>
+      <span class="ts">净 <b class="num" style="color:${nc}">${cu.net>0?'+':''}${num(cu.net)}</b> 手</span>
+      ${cu.amt_yi!=null?`<span class="ts">额 <b class="num">${cu.amt_yi}</b>亿</span>`:''}
+      ${cu.ratio_trend!=null?(()=>{
+        // 趋势要带基线跨度：早盘只有 2~5 个累计点时，引擎会自动降级成
+        // 「最新 vs 最早」，此时跨度可能只有几分钟，必须照实标出来；
+        // 跨度 <10 分钟样本太短，颜色压暗，避免被当成「30分钟趋势」看。
+        const short=cu.ratio_base!=null && cu.ratio_base<10;
+        const tc=cu.ratio_trend>=0?'var(--up)':'var(--down)';
+        return `<span class="ts">近期趋势 <b class="num" style="color:${tc};${short?'opacity:.62':''}">${cu.ratio_trend>0?'+':''}${cu.ratio_trend}pt</b>${cu.ratio_base!=null?`<span style="opacity:.6">/${cu.ratio_base}分钟</span>`:''}${short?'<span style="opacity:.5">样本短</span>':''}</span>`;
+      })():''}
+      ${cu.vol_wan!=null?`<span class="ts">量 <b class="num">${cu.vol_wan}</b>万手</span>`:''}
+      ${spark(cu.curve,124,26)}
+    </div>`;
+  }
+  // 异动：急拉 / 急跌
+  let surge='';
+  if(tk.surge){
+    const s=tk.surge, sc=TKC[s.lvl]||'var(--dim)';
+    surge=`<div class="row" style="gap:7px;margin-top:4px;align-items:center;flex-wrap:wrap">
+      <span class="badge" style="color:${sc};border-color:${sc};font-weight:700">${esc(s.tag)}</span>
+      <span class="ts" style="color:${sc}">${esc(s.note)}</span>
+      ${s.hm?`<span class="ts">${esc(s.hm)}</span>`:''}
+    </div>`;
+  }
+  // 累计 vs 窗口背离 —— 转向信号，比单看任一边都早
+  let dvr='';
+  if(tk.diverge){
+    const d=tk.diverge, dc=TKC[d.lvl]||'var(--dim)';
+    dvr=`<div class="ts" style="margin-top:3px;color:${dc}">⚡ ${esc(d.tag)}：${esc(d.note)}</div>`;
+  }
+  return `<div class="sep"></div>
+    <div style="background:rgba(255,255,255,.025);border-left:3px solid ${c};padding:6px 9px;border-radius:4px">
+      <div class="row" style="justify-content:space-between;align-items:center;gap:8px">
+        <div class="row" style="gap:7px;align-items:center">
+          <span class="ts" style="font-size:10.5px;letter-spacing:1px">TICK</span>
+          <b style="color:${c};font-size:13px">${esc(tk.tag||'--')}</b>
+          ${bar}
+        </div>
+        <div class="row" style="gap:9px;align-items:center">
+          ${w1.dv!=null?`<span class="ts">1分钟量 <b class="num">${num(w1.dv)}</b>手</span>`:''}
+          ${w1.net!=null?`<span class="ts">净主动买 <b class="num" style="color:${w1.net>=0?'var(--up)':'var(--down)'}">${w1.net>0?'+':''}${num(w1.net)}</b></span>`:''}
+          ${spark(tk.seq,110,26)}
+        </div>
+      </div>
+      <div class="ts" style="margin-top:3px;color:${c}">${esc(tk.note||'')}</div>
+      ${cum}
+      ${surge}
+      ${seal}
+      ${dvr}
+      ${tk.auction?`<div class="ts" style="margin-top:3px">竞价 ${tk.auction.gap>0?'+':''}${tk.auction.gap}% · ${num(tk.auction.vol)}手 · ${esc(tk.auction.phase)}</div>`:''}
+    </div>`;
+}
+
+function posCard(it){
+  const lv=it.verdict==='止损'?'lv-stop':it.verdict==='减仓'?'lv-cut':'';
+  // 文案自洽：verdict_note 写「无明确风险」但 risks 里挂着 warn/high（如破5日线）时，
+  // 不能两句话互相打脸——按实际风险标签改写说明，结论（verdict）不变。
+  const hardRisks=(it.risks||[]).filter(r=>r.lvl==='warn'||r.lvl==='high');
+  let vnote=it.verdict_note||'';
+  if(hardRisks.length && /无明确风险/.test(vnote)){
+    vnote=`存在风险提示：${hardRisks.map(r=>r.k).join('/')}（未触发止损/减仓组合条件，按计划持有并盯这几项）`;
+  }
+  const riskTags=(it.risks||[]).map(r=>{
+    const c=r.lvl==='high'?'var(--up)':r.lvl==='warn'?'#ff9f43':'var(--dim)';
+    return `<span class="badge" style="color:${c};border-color:${c}" title="${esc(r.n)}">${esc(r.k)}</span>`;
+  }).join(' ');
+  const concepts=(it.concepts||[]).slice(0,3).map(c=>`<span class="chip" style="font-size:10px">${esc(c.name)}</span>`).join(' ');
+  const zoneCol=it.zone==='成本区内'?'var(--txt)':it.zone==='高于成本区上沿'?'var(--up)':'var(--down)';
+  return `<div class="pos-card ${lv}">
+    <div class="row" style="justify-content:space-between;align-items:flex-start">
+      <div>
+        <div class="row" style="gap:8px">
+          <b style="font-size:15px">${esc(it.name)}</b>
+          <span class="ts">${it.code}</span>
+          <span class="badge" style="color:var(--blue);border-color:var(--blue)">${esc(it.hy||'行业未知')}</span>
+          <span class="verdict v-${it.verdict}">${it.verdict}</span>
+          <span class="ts">${esc(vnote)}</span>
+        </div>
+        <div class="row" style="margin-top:4px">${concepts}</div>
+      </div>
+      <div style="text-align:right">
+        <div class="num" style="font-size:18px;font-weight:700;color:${pcol(it.pnl_pct)}">${pct(it.pnl_pct)}</div>
+        <div class="ts">${it.pnl_amt!=null?('盈亏 '+num(it.pnl_amt)+' 元 · '):''}持仓${it.days!=null?it.days+'天':'--'}</div>
+        <button class="del" onclick="delPos('${it.code}','${esc(it.name)}')">删除</button>
+        <button class="del" style="color:var(--blue);border-color:var(--blue);margin-left:4px"
+          onclick="openRev('${it.code}','${esc(it.name)}')" title="读 TICK 全量存档复盘">TICK复盘</button>
+      </div>
+    </div>
+
+    <div class="sep"></div>
+    <div class="kv">
+      <div><span class="ts">成本</span><b class="num">${num(it.cost)}</b></div>
+      ${it.cost_low||it.cost_high?`<div><span class="ts">成本区</span><b class="num" style="font-size:12px">${num(it.cost_low)}~${num(it.cost_high)}</b></div>`:''}
+      <div><span class="ts">现价</span><b class="num" style="color:${pcol(it.pct)}">${num(it.price)}</b></div>
+      <div><span class="ts">今日</span><b class="num" style="color:${pcol(it.pct)}">${pct(it.pct)}</b></div>
+      ${it.zone?`<div><span class="ts">位置</span><b style="font-size:12px;color:${zoneCol}">${it.zone}</b></div>`:''}
+      <div><span class="ts">${it.mkt_name}</span><b class="num" style="color:${pcol(it.mkt_pct)}">${pct(it.mkt_pct)}</b></div>
+      <div><span class="ts">相对大盘</span><b class="num" style="color:${pcol(it.excess_mkt)}">${pct(it.excess_mkt)}</b></div>
+      <div><span class="ts">板块${it.sec_pct!=null?'':'（无数据）'}</span><b class="num" style="color:${pcol(it.sec_pct)}">${pct(it.sec_pct)}</b></div>
+      <div><span class="ts">相对板块</span><b class="num" style="color:${pcol(it.excess_sec)}">${pct(it.excess_sec)}</b></div>
+      ${it.sec_rank!=null?`<div><span class="ts">板块内排名</span><b class="num">${it.sec_rank}%<span class="ts">/${it.sec_n}只</span></b></div>`:''}
+      <div><span class="ts">板块5日</span><b class="num" style="color:${pcol(it.sec_chg5)}">${pct(it.sec_chg5)}</b></div>
+      <div><span class="ts">距5日线</span><b class="num" style="color:${pcol(it.vs_ma5)}">${pct(it.vs_ma5)}</b></div>
+      <div><span class="ts">60日位置</span><b class="num">${it.pos60==null?'--':it.pos60+'%'}</b></div>
+      <div><span class="ts">量比</span><b class="num">${it.vr==null?'--':it.vr}</b></div>
+      <div><span class="ts">涨跌量比</span><b class="num">${it.up_dn_vol==null?'--':it.up_dn_vol}</b></div>
+      <div><span class="ts">均价</span><b class="num">${num(it.vwap)}</b></div>
+      <div><span class="ts">日内高/低</span><b class="num" style="font-size:12px">${num(it.high)}/${num(it.low)}</b></div>
+    </div>
+
+    ${tickBlock(it.tick)}
+
+    <div class="sep"></div>
+    <div class="row" style="justify-content:space-between">
+      <div style="font-size:11.5px">
+        <span class="ts">情形判定</span>
+        <b style="color:var(--gold)">${esc(it.case)}</b>
+        <span class="ts">${esc(it.case_n)}</span>
+      </div>
+      <div>${riskTags||'<span class="ts">无风险信号</span>'}</div>
+    </div>
+    ${it.note?`<div class="ts" style="margin-top:4px">备注：${esc(it.note)}</div>`:''}
+  </div>`;
+}
+
+// ===== 持仓竞价跟踪 m37 =====
+// 为什么单列一块：m28 的竞价采集挂在候选池上（池子空就不采），而持仓的竞价
+// 研判不能看候选池的脸色。核心口径是 9:20 分界——9:20 前可撤单（量有水分），
+// 9:20 后不可撤（真金白银），所以「9:20 后还在增的额」才叫有效承接。
+const AUC={good:'var(--up)',warn:'#ff9f43',high:'var(--down)',info:'var(--dim)'};
+
+function aucSeriesSpark(s){
+  if(!s||s.length<2) return '';
+  const pts=s.filter(x=>x[1]!=null).map(x=>[x[0],x[1]]);
+  if(pts.length<2) return '';
+  return spark(pts,118,24);
+}
+
+function aucBlock(m37){
+  if(!m37) return '';
+  const items=m37.items||[];
+  const ph=m37.phase;
+  const donePhase = ph!=='auction' && ph!=='pre';
+  const m37note = (donePhase && (!m37.note || /9:15 前/.test(m37.note)))
+      ? '今日 09:15–09:25 无采样记录（auction_snap 0 条）· 待 2026-12-23 竞价实跑验证'
+      : (m37.note || '');
+  const badge=ph==='auction'
+      ? `<span class="badge" style="color:var(--gold);border-color:var(--gold)">竞价中</span>`
+      : ph==='pre'
+      ? `<span class="badge" style="color:var(--dim);border-color:var(--dim)">未开盘</span>`
+      : (m37.frozen_hm
+          ? `<span class="badge" style="color:var(--blue);border-color:var(--blue)">已定格${' '+esc(String(m37.frozen_hm).slice(0,5))}</span>`
+          : `<span class="badge" style="color:var(--blue);border-color:var(--blue)">已过窗口·待验证</span>`);
+  if(!items.length){
+    return `<div class="panel"><div class="row" style="justify-content:space-between">
+      <b>持仓竞价跟踪</b>${badge}</div>
+      <div class="hint" style="margin-top:6px">${esc(m37note||'持仓为空，先在下方添加持仓')}</div></div>`;
+  }
+  const rows=items.map(it=>{
+    const c=AUC[it.lvl]||'var(--dim)';
+    const tagTxt = (donePhase && (!it.tag || it.tag==='未开始')) ? '待验证' : (it.tag || '--');
+    const noteTxt = (donePhase && (!it.note || String(it.note).indexOf('9:15 开始')>=0))
+      ? '今日 09:15–09:25 无采样记录（auction_snap 0 条）· 待 2026-12-23 竞价实跑验证'
+      : (it.note || '');
+    const gap=it.gap==null?'--':((it.gap>0?'+':'')+it.gap.toFixed(2)+'%');
+    const gcol=it.gap==null?'var(--dim)':(it.gap>0?'var(--up)':it.gap<0?'var(--down)':'var(--vtxt)');
+    const vs=it.vs_cost==null?null:((it.vs_cost>0?'+':'')+it.vs_cost.toFixed(2)+'%');
+    // 9:20 分界：**看价格不看量**——集合竞价 9:15-9:25 是虚拟撮合，
+    // 全程不产生成交额（9:25 撮合后才出量），所以能对比的只有虚拟撮合价。
+    // 9:20 前可撤单（价格可能是假挂单撑的），9:20 后不可撤 → 位移才是信号。
+    const split=(it.gap_pre920!=null||it.gap_post920!=null)
+      ? `<span class="ts">9:20前 <b class="num">${it.gap_pre920==null?'--':(it.gap_pre920>0?'+':'')+it.gap_pre920.toFixed(2)+'%'}</b>
+         → 9:20后 <b class="num" style="color:${(it.px_shift||0)>0?'var(--up)':(it.px_shift||0)<0?'var(--down)':'var(--dim)'}">${it.gap_post920==null?'--':(it.gap_post920>0?'+':'')+it.gap_post920.toFixed(2)+'%'}</b>
+         ${it.px_shift!=null?`<span style="opacity:.7">(${it.px_shift>0?'+':''}${it.px_shift}pt)</span>`:''}</span>`
+      : '';
+    const yest=it.yest_amt!=null
+      ? `<span class="ts">昨日竞价 <b class="num">${it.yest_amt}</b>亿${it.amt_ratio!=null?` <span style="opacity:.7">→ 今日 ${it.amt_ratio}倍</span>`:''}</span>`
+      : `<span class="ts" style="opacity:.5">无昨日竞价基准</span>`;
+    return `<div style="padding:7px 0;border-bottom:1px dashed rgba(255,255,255,.07)">
+      <div class="row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+        <div class="row" style="gap:8px;align-items:center">
+          <b style="font-size:13.5px">${esc(it.name)}</b>
+          <span class="ts">${it.code}</span>
+          ${ph==='done'?`<span class="ts" style="opacity:.6">竞价</span>`:''}
+          <span class="num" style="font-size:15px;font-weight:700;color:${gcol}">${gap}</span>
+          <span class="badge" style="color:${c};border-color:${c};font-weight:700">${esc(tagTxt)}</span>
+          ${it.trend&&it.trend!=='震荡'?`<span class="ts">${esc(it.trend)}</span>`:''}
+        </div>
+        <div class="row" style="gap:9px;align-items:center">
+          ${it.amt_yi!=null?`<span class="ts">竞价额 <b class="num">${it.amt_yi}</b>亿</span>`:''}
+          ${aucSeriesSpark(it.series)}
+        </div>
+      </div>
+      <div class="ts" style="margin-top:3px;color:${c}">${esc(noteTxt)}</div>
+      <div class="row" style="gap:12px;margin-top:3px;flex-wrap:wrap">
+        <span class="ts">成本 <b class="num">${num(it.cost)}</b>${vs?` · 距成本 <b class="num" style="color:${it.vs_cost>=0?'var(--up)':'var(--down)'}">${vs}</b>`:''}</span>
+        ${split}
+        ${yest}
+        ${it.n_snap?`<span class="ts" style="opacity:.55">采样${it.n_snap}点</span>`:''}
+      </div>
+    </div>`;
+  }).join('');
+  return `<div class="panel">
+    <div class="row" style="justify-content:space-between;align-items:center">
+      <div class="row" style="gap:8px;align-items:center">
+        <b>持仓竞价跟踪</b>${badge}
+        <span class="ts">${esc(m37note)}</span>
+      </div>
+      <span class="ts">${m37.hm||''}</span>
+    </div>
+    <div style="margin-top:4px">${rows}</div>
+    <div class="hint" style="margin-top:6px;opacity:.8">
+      集合竞价 9:15-9:25 是<b>虚拟撮合</b>，全程不产生成交额，9:25 才一次性撮合出量。
+      所以 9:20 分界能对比的是<b>价格</b>：9:20 前可撤单、价格可能是假挂单撑的；
+      9:20 后不可撤单，价格还在往上走才是真抢筹。竞价数据来自通达信 TQ 测试版通道
+      （不占正式版客户端，不影响您看盘）+ 腾讯行情，每 10 秒采样落库供盘后复盘；
+      TICK 存档为<b>价/量口径</b>（测试版 get_pricevol 只给现价与成交量；成交额、内外盘、
+      买卖盘都要正式版接口，盘中不启用以免抢您看盘的资源）；不构成投资建议。
+    </div>
+  </div>`;
+}
+
+// ===== TICK 复盘浮层 =====
+// 数据来自 tick_engine 的全量存档（data/tick_archive/YYYYMMDD.jsonl，每轮采样一行）。
+// tick_feed.json 只留 240 点（12 分钟），盘中回看上午那波只能靠这份存档。
+function revSvg(rows){
+  if(!rows||rows.length<3) return '<div class="hint">该日无 TICK 存档（引擎未运行或已过期）</div>';
+  const W=660,H=210,PAD=30;
+  const ps=rows.map(r=>r.p).filter(v=>v!=null);
+  const mn=Math.min(...ps),mx=Math.max(...ps),rng=(mx-mn)||0.01;
+  // 内外盘只有正式版接口有；测试版通道存档里 i/o 为 null → 不画净值线，不拿 0 冒充
+  const hasIO=rows.some(r=>r.i!=null&&r.o!=null);
+  const nets=hasIO?rows.map(r=>(r.o||0)-(r.i||0)):null;
+  const nmn=hasIO?Math.min(...nets):0, nmx=hasIO?Math.max(...nets):1, nrng=hasIO?((nmx-nmn)||1):1;
+  const X=i=>PAD+(i/(rows.length-1))*(W-PAD*2);
+  const Yp=v=>H-PAD-((v-mn)/rng)*(H-PAD*2-40);
+  const Yn=v=>H-PAD-(40+((v-nmn)/nrng)*(H-PAD*2-40));
+  const pricePath=rows.map((r,i)=>`${i?'L':'M'}${X(i).toFixed(1)},${Yp(r.p).toFixed(1)}`).join(' ');
+  const netPath=hasIO?rows.map((r,i)=>`${i?'L':'M'}${X(i).toFixed(1)},${Yn((r.o||0)-(r.i||0)).toFixed(1)}`).join(' '):'';
+  const up=rows[rows.length-1].p>=rows[0].p;
+  const t0=rows[0].t, t1=rows[rows.length-1].t;
+  const fmt=ts=>{const d=new Date(ts*1000);return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');};
+  // 每分钟成交量柱（按 t 分桶）
+  const buck={};
+  rows.forEach((r,i)=>{ if(i===0) return; const k=Math.floor(r.t/60); buck[k]=(buck[k]||0)+Math.max(0,(r.v||0)-(rows[i-1].v||0)); });
+  const bks=Object.keys(buck).map(Number).sort((a,b)=>a-b);
+  const bmax=Math.max(...bks.map(k=>buck[k]),1);
+  const bars=bks.map((k,idx)=>{
+    const x=PAD+(idx/(bks.length-1||1))*(W-PAD*2);
+    const h=(buck[k]/bmax)*46;
+    return `<rect x="${(x-1.6).toFixed(1)}" y="${(H-PAD-h).toFixed(1)}" width="3.2" height="${h.toFixed(1)}" fill="var(--blue)" opacity=".55"/>`;
+  }).join('');
+  return `<svg width="${W}" height="${H}" style="display:block;max-width:100%">
+    <line x1="${PAD}" y1="${H-PAD}" x2="${W-PAD}" y2="${H-PAD}" stroke="rgba(255,255,255,.15)"/>
+    <path d="${netPath}" fill="none" stroke="var(--gold)" stroke-width="1" opacity=".75" stroke-dasharray="3,2"/>
+    <path d="${pricePath}" fill="none" stroke="${up?'var(--up)':'var(--down)'}" stroke-width="1.5"/>
+    ${bars}
+    <text x="${PAD}" y="14" fill="var(--dim)" font-size="10">价格 ${mn.toFixed(2)}~${mx.toFixed(2)}</text>
+    <text x="${W-PAD}" y="14" text-anchor="end" fill="var(--dim)" font-size="10">${fmt(t0)} → ${fmt(t1)} · ${rows.length} 点</text>
+    <text x="${W-PAD}" y="${H-6}" text-anchor="end" fill="${hasIO?'var(--gold)':'var(--dim)'}" font-size="10">${hasIO?'虚线=累计净主动买(外盘-内盘) · ':''}柱=每分钟成交量</text>
+  </svg>`;
+}
+
+function openRev(code,name){
+  let el=document.getElementById('revbox');
+  if(!el){
+    el=document.createElement('div');
+    el.id='revbox';
+    el.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.72);z-index:99;display:flex;align-items:center;justify-content:center';
+    el.onclick=(e)=>{ if(e.target===el) el.remove(); };
+    document.body.appendChild(el);
+  }
+  el.innerHTML=`<div class="panel" style="max-width:720px;width:94%;max-height:88vh;overflow:auto" onclick="event.stopPropagation()">
+    <div class="row" style="justify-content:space-between;align-items:center">
+      <b>${esc(name)} ${code} · TICK 复盘</b>
+      <button class="del" onclick="document.getElementById('revbox').remove()">关闭</button>
+    </div>
+    <div id="revbody" class="hint" style="margin-top:8px">加载中…</div>
+  </div>`;
+  const today=new Date();
+  const ds=today.getFullYear()+String(today.getMonth()+1).padStart(2,'0')+String(today.getDate()).padStart(2,'0');
+  fetch(`/api/tick_archive?code=${code}&day=${ds}`).then(r=>r.json()).then(d=>{
+    const box=document.getElementById('revbody');
+    if(!box) return;
+    const rows=(d.rows||[]).map(r=>({t:r.t,p:parseFloat(r.p),v:r.v,i:r.i,o:r.o}));
+    const nav=(d.days||[]).map(x=>`<a href="#" onclick="revDay('${code}','${name}','${x}');return false" style="margin-right:8px;color:${x===d.day?'var(--gold)':'var(--blue)'}">${x}</a>`).join('');
+    box.innerHTML=revSvg(rows)
+      +`<div class="ts" style="margin-top:6px">存档日：${nav||'（无）'}</div>`
+      +`<div class="hint" style="margin-top:4px;opacity:.75">${d.n?('共 '+d.n+' 个采样点'+(d.truncated?'（超 6000 已截断，看最近 6000 点）':'')):esc(d.note||'')}</div>`;
+  }).catch(e=>{
+    const box=document.getElementById('revbody');
+    if(box) box.innerHTML='<span style="color:var(--up)">加载失败：'+esc(e.message)+'</span>';
+  });
+}
+
+function revDay(code,name,day){
+  fetch(`/api/tick_archive?code=${code}&day=${day}`).then(r=>r.json()).then(d=>{
+    const box=document.getElementById('revbody');
+    if(!box) return;
+    const rows=(d.rows||[]).map(r=>({t:r.t,p:parseFloat(r.p),v:r.v,i:r.i,o:r.o}));
+    const nav=(d.days||[]).map(x=>`<a href="#" onclick="revDay('${code}','${name}','${x}');return false" style="margin-right:8px;color:${x===d.day?'var(--gold)':'var(--blue)'}">${x}</a>`).join('');
+    box.innerHTML=revSvg(rows)+`<div class="ts" style="margin-top:6px">存档日：${nav||'（无）'}</div>`;
+  });
+}
+
+// 注意：本文件 194 行已有 `tickBlock(tk)`（m29 的 TICK 主力行为区块）。
+// 这里必须用不同名字——同名函数在后面会把前面的整个覆盖掉，
+// 表现为「封单/全天累计/走势曲线全丢、新面板跑到每张持仓卡片里」。
+function tickMinBlock(m38){
+  if(!m38) return '';
+  const rows=m38.rows||[];
+  const head=`<div class="row" style="justify-content:space-between;align-items:center">
+      <div class="row" style="gap:8px;align-items:center">
+        <b>TICK 分钟分析</b>
+        <span class="badge" style="color:var(--blue);border-color:var(--blue)">${esc(m38.hm||'--')}</span>
+        ${m38.n_round?`<span class="ts">累计 ${m38.n_round} 条判定</span>`:''}
+      </div>
+      <span class="ts">每采集满一分钟判一次</span>
+    </div>`;
+  if(!rows.length){
+    return `<div class="panel">${head}
+      <div class="hint" style="margin-top:6px">${esc(m38.note||'等待中')}</div></div>`;
+  }
+  const body=rows.map(r=>{
+    const c=AUC[r.lvl]||'var(--dim)';
+    const mp=r.m_pct==null?'--':((r.m_pct>0?'+':'')+r.m_pct.toFixed(2)+'%');
+    const mc=r.m_pct==null?'var(--dim)':(r.m_pct>0?'var(--up)':r.m_pct<0?'var(--down)':'var(--vtxt)');
+    return `<div class="row" style="justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px dashed rgba(255,255,255,.07);flex-wrap:wrap">
+      <div class="row" style="gap:8px;align-items:center">
+        <b style="font-size:13px">${esc(r.n||r.c)}</b>
+        <span class="ts">${esc(r.c)}</span>
+        <span class="num" style="font-weight:700;color:${mc}">${mp}</span>
+        <span class="badge" style="color:${c};border-color:${c}">${esc(r.tag||'--')}</span>
+      </div>
+      <div class="row" style="gap:10px;align-items:center">
+        <span class="ts">${esc(r.note||'')}</span>
+        <span class="ts">现价 <b class="num">${num(r.p)}</b></span>
+      </div>
+    </div>`;
+  }).join('');
+  return `<div class="panel">${head}<div style="margin-top:4px">${body}</div>
+    <div class="hint" style="margin-top:6px;opacity:.8">
+      口径 = <b>本分钟涨跌 × 本分钟量相对上一分钟的倍数</b>（放量≥1.5倍、缩量≤0.6倍，
+      分钟涨跌≥0.3% 才计方向）。<b>「日内」高低自本进程采集起点算</b>，服务重启会重置起点。
+      测试版接口没有内外盘，所以这里只判量价，
+      <b>不出「主力净买」类结论</b>——那是正式版公式引擎才能给的东西。不构成投资建议。
+    </div></div>`;
+}
+
+function render(d){
+  const m=(d.modules||{}).m29;
+  if(!m){ $('body').innerHTML='<div class="panel hint">持仓模块启动中…</div>'; return; }
+  const m37=(d.modules||{}).m37;
+  const m38=(d.modules||{}).m38;
+  // 顶栏日期：优先 m.date（8644 代理/后端补全），否则用 m29.ts 纪元转本地时间
+  const items=m.items||[];
+  const _dtBase = m.ts ? new Date(Number(m.ts)*1000) : new Date();
+  const _ymd = `${_dtBase.getFullYear()}-${String(_dtBase.getMonth()+1).padStart(2,'0')}-${String(_dtBase.getDate()).padStart(2,'0')}`;
+  const _hms = m.hm || `${String(_dtBase.getHours()).padStart(2,'0')}:${String(_dtBase.getMinutes()).padStart(2,'0')}:${String(_dtBase.getSeconds()).padStart(2,'0')}`;
+  const dt = m.date ? `${m.date} ${m.hm||_hms}` : `${_ymd} ${_hms}`;
+  $('page_date').textContent='数据日期 '+dt;
+  $('note').textContent=(m.hm?('更新 '+m.hm):'')
+    + ((m.tick_meta&&m.tick_meta.src)?(' · 源 '+m.tick_meta.src):'')
+    + (m.source?(' · '+m.source):'')
+    + (m.private_book?` · 实盘私有持仓 ${m.private_book.n} 只（股数仅本地私有文件，不展示）`:'');
+  // 成本口径：按持仓行 note 的真实来源动态显示（watchlist 昨收基准 ≠ 实际成交价）
+  const _notes=items.map(x=>String(x.note||''));
+  const _basis = _notes.some(n=>n.includes('实盘私有持仓'))
+    ? '成本口径：实盘私有持仓昨收基准（非真实成交成本，不含费用）'
+    : _notes.some(n=>n.includes('非真实成交成本'))
+    ? '成本口径：watch_config 基准价（昨收，非真实成交成本）'
+    : (_notes.some(n=>n.includes('手工'))||_notes.some(n=>n.includes('成本')) ? '成本口径：手工录入（不含手续费印花税）' : '成本口径：本地持仓表');
+  if(m.cost_basis) $('cost_basis').textContent='成本口径：'+m.cost_basis; else $('cost_basis').textContent=_basis;
+  let html='';
+  html+=riskBar(m);
+  html+=overview(m);
+  html+=aucBlock(m37);
+  html+=tickMinBlock(m38);
+  html+=form(m);
+  if(!items.length){
+    html+=`<div class="panel hint" style="padding:24px;text-align:center">
+      还没有持仓。在上方输入「代码 + 成本价」即可加入跟踪。<br>
+      加入后系统会实时给出：盈亏、相对大盘超额、相对板块超额、板块内排名、技术与量能状态、综合操作结论。
+    </div>`;
+  }else{
+    // 按 止损→减仓→观察→持有→可加仓 排序（后端已排，这里保持）
+    items.forEach(it=>{ html+=posCard(it); });
+  }
+  html+=`<div class="panel"><div class="hint">
+    <b style="color:var(--gold)">⚠ 持仓管理纪律</b><br>
+    1. <b>止损双确认</b>：成本破位（浮亏≤-5%）与技术破位（跌破5日线）<b style="color:var(--up)">同时成立</b>才判止损——只是跌了不算，只是走坏也不算。<br>
+    2. <b>减仓优先于加仓</b>：出现放量下跌（量比&gt;2且跌&gt;3%）或板块内被抛弃，先降风险再谈机会。<br>
+    3. <b>乖离纪律</b>：距5日线&gt;10% 就该止盈一部分（鳄鱼派口径8-10%），不要等回撤。<br>
+    4. <b>板块内排名是核心</b>：板块涨你不涨＝资金在选别人，这个信号比"板块涨了"重要得多。<br>
+    5. <b>本页不给买入建议</b>：这里只管已持有的。亏损时不要用选股逻辑给自己找补仓理由。<br>
+    6. 数据来源通达信本地板块数据 + 腾讯行情；<b>成本口径见顶栏</b>（实盘私有持仓昨收基准 / watchlist 昨收基准 / 手工录入，按持仓 note 动态区分，<b>非实际成交价</b>），<b>不含手续费印花税</b>；实盘股数明细仅本地私有文件保存、本页不展示；本页不构成投资建议。
+  </div></div>`;
+  $('body').innerHTML=html;
+}
+
+async function tick(){
+  try{ const d=await apiData(); render(d); }
+  catch(e){ $('body').innerHTML='<div class="panel hint">获取数据失败：'+e.message+'</div>'; }
+}
+tick();
+setInterval(tick, 20000);
+</script>
+</body>
+</html>

@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>主线内部结构 · 鳄鱼派盯盘 {{VER}}</title>
+<style>
+  :root{--bg:#0b0e14;--panel:#141a24;--panel2:#1b2330;--line:#263043;--txt:#dce3ec;
+    --dim:#7e8898;--up:#ff4d4f;--down:#22c55e;--flat:#9aa4b2;--gold:#e8b339;--blue:#4d9fff;
+    --warn:#ff9f43;--cyan:#3ddbd9;--purple:#b48bff}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--txt);font:13px/1.5 "Segoe UI",system-ui,sans-serif;padding:14px 18px}
+  header{display:flex;align-items:baseline;gap:14px;margin-bottom:12px;flex-wrap:wrap}
+  h1{font-size:18px;color:var(--gold)}
+  .ts{color:var(--dim);font-size:11px}
+  a{color:var(--blue);text-decoration:none;font-size:12px}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:12px}
+  .panel h2{font-size:13px;color:var(--gold);font-weight:600;margin-bottom:8px;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+  .panel h2 .sub{font-size:10.5px;color:var(--dim);font-weight:400}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:8px}
+  .cell{background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:7px 9px}
+  .cell .k{font-size:10px;color:var(--dim);white-space:nowrap}
+  .cell .v{font-size:19px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.25}
+  .cell .s{font-size:9.5px;color:var(--dim)}
+  table{border-collapse:collapse;width:100%}
+  td,th{padding:5px 7px;text-align:left;border-bottom:1px dashed var(--line);font-size:11.5px;
+    white-space:nowrap;vertical-align:top}
+  th{color:var(--dim);font-weight:400;font-size:10.5px}
+  .up{color:var(--up)}.down{color:var(--down)}.dim{color:var(--dim)}.gold{color:var(--gold)}
+  .cyan{color:var(--cyan)}.warn{color:var(--warn)}.purple{color:var(--purple)}
+  .tag{display:inline-block;font-size:9.5px;border:1px solid;border-radius:4px;padding:0 5px;white-space:nowrap}
+  /* 状态徽标：扩散=红（强）、独苗=金、防御=绿（钱往银行躲）、跟跌=灰、分化=紫 */
+  .st-boom{color:#fff;border-color:rgba(255,77,79,.9);background:rgba(255,77,79,.38);font-weight:700}
+  .st-solo{color:#ffd479;border-color:rgba(232,179,57,.8);background:rgba(232,179,57,.22)}
+  .st-def{color:#6ee7b7;border-color:rgba(34,197,94,.65);background:rgba(34,197,94,.18)}
+  .st-fall{color:var(--dim);border-color:var(--line);background:rgba(126,136,152,.12)}
+  .st-mix{color:#c9b3ff;border-color:rgba(180,139,255,.6);background:rgba(180,139,255,.14)}
+  .card{background:var(--panel2);border:1px solid var(--line);border-radius:11px;padding:10px 12px;margin-bottom:10px}
+  .card .hd{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;margin-bottom:7px}
+  .card .hd .nm{font-size:15px;font-weight:800;color:var(--txt)}
+  .kv{display:flex;gap:14px;flex-wrap:wrap;font-size:11px;color:var(--dim);margin-bottom:7px}
+  .kv b{color:var(--txt);font-variant-numeric:tabular-nums}
+  .lead{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:7px}
+  .lb{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:5px 9px;font-size:11px}
+  .lb .r{font-size:9.5px;color:var(--dim)}
+  .lb .n{font-weight:700}
+  .lb .m{font-size:9.5px;color:var(--dim);font-variant-numeric:tabular-nums}
+  .lead .r1{border-color:rgba(232,179,57,.55);background:rgba(232,179,57,.10)}
+  .br{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:10.5px;color:var(--dim);
+    margin-bottom:6px}
+  .track{flex:1;min-width:120px;max-width:220px;height:6px;border-radius:4px;background:#2a3444;overflow:hidden}
+  .track i{display:block;height:100%;background:linear-gradient(90deg,var(--warn),var(--up))}
+  .evi{font-size:10.5px;color:var(--dim);line-height:1.85}
+  .evi b{color:var(--txt)}
+  .empty{padding:14px;text-align:center;color:var(--dim);font-size:11.5px;line-height:1.9}
+  .empty b{color:var(--gold)}
+  .note{font-size:10px;color:var(--dim);margin-top:6px;line-height:1.8}
+  details{margin-top:6px}
+  summary{cursor:pointer;font-size:11px;color:var(--dim)}
+  summary:hover{color:var(--cyan)}
+  .err{color:var(--warn);font-size:11.5px;margin-bottom:10px}
+  select{background:var(--panel2);color:var(--txt);border:1px solid var(--line);
+    border-radius:6px;padding:3px 6px;font-size:11px;outline:none}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>主线内部结构</h1>
+  <span class="ts">个股 <b id="hkday" class="gold">—</b> · 板指 <b id="hday">—</b> ·
+    刷新 <span id="hhm">—</span> · 计算 <span id="hms">—</span>
+    <b id="hmode" class="warn"></b></span>
+  <span style="flex:1"></span>
+  <a href="/">盯盘主页</a><a href="/theme">主线引擎</a><a href="/hero">主力动向</a>
+  <a href="/pick">选股跟踪</a><a href="/latent">潜伏主线</a><a href="/etf">ETF</a>
+</header>
+
+<div id="herr"></div>
+
+<div class="panel">
+  <h2>概览 <span class="sub" id="ovsub">一条主线要成立，得同时有龙头、有扩散、并且不是跟着大盘跌</span></h2>
+  <div class="grid" id="ov"></div>
+  <div class="note" id="ovnote"></div>
+</div>
+
+<div class="panel">
+  <h2>银行对照（反向指标） <span class="sub">银行涨基本没好事：钱在往防御端躲时，主线通常正在失血</span></h2>
+  <div class="grid" id="bank"></div>
+  <div class="note">银行 = 全国性银行(881386) + 地方性银行(881389) 等权合成。
+    「银行超额」= 银行 20 日涨幅 − 上证 20 日涨幅；>0 且主线在跌 → <b>防御切换</b>。</div>
+</div>
+
+<div class="panel">
+  <h2>主线一览 <span class="sub">按状态排（扩散上行 → 独苗 → 防御切换 → 分化 → 跟跌）；同一状态内按 20 日涨幅</span>
+    <span style="flex:1"></span>
+    <select id="fstate"><option value="">全部状态</option></select>
+  </h2>
+  <div id="list"></div>
+  <div class="note" id="lnote"></div>
+</div>
+
+<div class="panel">
+  <h2>这些数字是怎么来的 <span class="sub">每一条都能被屏幕上的另一组数字反驳</span></h2>
+  <div class="note" style="font-size:11px;line-height:2">
+    <b>① 龙头梯队（龙1/龙2/龙3）</b>：<b>先让每个面板出自己的头部（每板 2 只），再跨板横比</b>，
+    按 20 日涨幅排。不直接对全体成分股排，是因为一条线里若有个 1229 只的宽松概念板，
+    「涨最猛的那只」几乎总落在它身上，而那只票可能跟这条线的产业逻辑无关。
+    每条龙头都标注<b>所属面板</b>——「交通运输的龙一是澳洋健康」这句话，配上「（冷链物流）」才是真的。
+    「龙一领先」= 龙一 − 龙二 的 pp 差，≥20pp 且面板均涨 &lt;35% → <b>独苗拉升</b>（一家在走，板块没跟）。<br>
+    <b>② 扩散度</b>：上涨家数占比 / 涨超 5% 家数 / 涨停家数 / <b>20 日为正占比</b> / 中位涨幅。
+    上涨占比与 20 日为正占比是<b>各面板等权平均</b>，不是把成分股混成一锅算：
+    概念板成分极松（机器人概念 1229 只、芯片 935 只），混算等于让最宽松的那个板决定整条线的结论。
+    20 日为正占比看的是「这一波有多少票真的赚到钱了」，比今日涨跌稳定得多。<br>
+    <b>③ 市值风格</b>：当日涨幅前 20% 的票，其<b>流通市值在主线内的分位均值</b>。
+    &gt;0.6 大票领涨（配置盘/指数化，慢但持续）· &lt;0.4 小票领涨（游资，扩散快、退潮也快）。<br>
+    <b>④ 指数共振</b>：用<b>日收益</b>算相关（价格相关会被趋势污染），20 日看当下、60 日看属性。
+    ≥0.70 视为高度同步；同时给 20 日超额（主线 − 上证），超额 ≤−8pp 且相关 ≥0.70 → <b>跟跌大盘</b>。<br>
+    <b>⑤ 成分股口径</b>：该主线<b>全部面板</b>的成分股（行业板 881xxx + 概念板 880xxx）。
+    试过「只取行业板」，看着干净但会整条丢掉核心：机器人主线只有一个行业板（自动化设备 83 只），
+    人形机器人（488 只）是概念板，而宇树科技就在里面。<br>
+    <b>泛化板剔除</b>：同一条线里若 A 的成分<b>几乎完全包含</b>B（包含度 &gt;85%），A 就是 B 的放宽版，
+    个股口径只用 B。这不是拍阈值，是可数的事实——「人形机器人 ⊂ 机器人概念」能直接算出来。
+    不剔的后果很具体：机器人概念(1229 只)里涨最猛的妖股会当上「机器人的龙一」，
+    而那只是「这个大筐里有只妖股」，不是「这条线出了龙头」。全市场 385 个板实测剔除 36 个
+    （人工智能 1076 ⊃ AI智能体 · 芯片 935 ⊃ 半导体 · 消费电子概念 521 ⊃ 消费电子）。
+    一只票同时属于多个保留板时，归给<b>成分最少（最具体）</b>的那个板。<br>
+    <b>⑥ 数据来源</b>：个股现价/涨幅/成交额/换手/流通市值 = 新浪全市场快照（与异动扫描同源）；
+    20/60 日涨幅的基价 = 本地 TQ 批量日 K（<b>一天算一次</b>，落盘复用）。
+    涨跌幅基准错位（除权）的票<b>不给 20 日涨幅</b>，卡片上方标「除权已剔 N 只」。<br>
+    <b>⑦ 没有真资金流</b>：本机免费通道里主力净额 Zjl、内外盘恒为 0。
+    能看的是<b>成交额放大倍数</b>（今日额 ÷ 5 日均额，按当日量能进度折算）与换手率——
+    这是<b>代理指标</b>，不等于主力净买入，别当钱在进。
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s === null || s === undefined ? '' : s)
+  .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+
+/* 数字格式化：null/NaN 一律给「—」，绝不写 0。这是本项目老纪律——
+   0 和「没数据」在屏幕上必须长得不一样，否则「没算出来」会被读成「真的是 0」。 */
+function n1(v, suf){ return (v === null || v === undefined || isNaN(v)) ? '—' : (v > 0 ? '+' : '') + Number(v).toFixed(1) + (suf || ''); }
+function n2(v, suf){ return (v === null || v === undefined || isNaN(v)) ? '—' : (v > 0 ? '+' : '') + Number(v).toFixed(2) + (suf || ''); }
+function pc(v){ return (v === null || v === undefined || isNaN(v)) ? '—' : (v * 100).toFixed(0) + '%'; }
+function co(v){ return (v === null || v === undefined || isNaN(v)) ? '—' : (v > 0 ? '+' : '') + Number(v).toFixed(2); }
+function cls(v){ return (v === null || v === undefined || isNaN(v)) ? 'dim' : (v > 0 ? 'up' : (v < 0 ? 'down' : 'dim')); }
+function yi(v){ return (v === null || v === undefined || !v) ? '—' : Number(v).toFixed(0) + '亿'; }
+
+/* 面板名只列前 8 个：AI应用有 60 个面板，全列出来会占三行、把卡片撑成一片字。
+   完整名单放进 title，鼠标悬停可看。 */
+function boardList(bs){
+  if (!bs || !bs.length) return '';
+  const head = bs.slice(0, 8).join(' / ');
+  return bs.length > 8 ? `${head} 等 ${bs.length} 个` : head;
+}
+
+const STATE_CLS = {'扩散上行':'st-boom','独苗拉升':'st-solo','防御切换':'st-def',
+                   '跟跌大盘':'st-fall','分化震荡':'st-mix'};
+
+let MT = null;
+
+function renderHead(m){
+  $('hkday').textContent = m.base_bar || '—';
+  $('hday').textContent = m.day || '—';
+  $('hhm').textContent = m.hm || '—';
+  $('hms').textContent = (m.ms === null || m.ms === undefined) ? '—' : m.ms + 'ms';
+  // 盘前/盘后 m36 自采快照 = 昨日收盘口径，必须标出来——
+  // 否则「上涨 31%」会被读成今天盘前的行情（此刻还没开盘）。
+  $('hmode').textContent = m.live_snap === false ? '⚠ 自采快照 · 昨日收盘口径' : '';
+}
+
+function renderOv(m){
+  const L = m.list || [];
+  const cnt = {};
+  L.forEach(x => { cnt[x.state] = (cnt[x.state] || 0) + 1; });
+  const bank = m.bank || {};
+  const cells = [
+    ['主线', L.length, '条', 'gold'],
+    ['扫描个股', m.n_stock || 0, '只次', ''],
+    ['扩散上行', cnt['扩散上行'] || 0, '条', (cnt['扩散上行'] ? 'up' : 'dim')],
+    ['独苗拉升', cnt['独苗拉升'] || 0, '条', (cnt['独苗拉升'] ? 'warn' : 'dim')],
+    ['防御切换', cnt['防御切换'] || 0, '条', (cnt['防御切换'] ? 'down' : 'dim')],
+    ['跟跌大盘', cnt['跟跌大盘'] || 0, '条', 'dim'],
+    ['分化震荡', cnt['分化震荡'] || 0, '条', 'purple'],
+  ];
+  $('ov').innerHTML = cells.map(([k, v, s, c]) =>
+    `<div class="cell"><div class="k">${k}</div>
+      <div class="v ${c}">${v}</div><div class="s">${s}</div></div>`).join('');
+
+  const bits = [];
+  bits.push(`快照 ${m.snap_n || 0} 只`);
+  bits.push(`基准 ${m.base_n || 0} 只`);
+  if (m.base_bad) bits.push(`除权已剔 ${m.base_bad} 只（不给 20 日涨幅）`);
+  if (m.prog !== null && m.prog !== undefined) {
+    bits.push(m.prog > 0.02
+      ? `量能进度 ${(m.prog * 100).toFixed(0)}%（成交额放大倍数按此折算）`
+      : '竞价期：不折算量能倍数');
+  }
+  $('ovnote').textContent = bits.join(' · ');
+  $('ovsub').textContent = '一条主线要成立，得同时有龙头、有扩散、并且不是跟着大盘跌';
+}
+
+function renderBank(m){
+  const b = m.bank || {};
+  const cells = [
+    ['银行 5 日', n2(b.chg5, '%'), '', cls(b.chg5)],
+    ['银行 20 日', n2(b.chg20, '%'), '', cls(b.chg20)],
+    ['银行 20 日超额', n2(b.ex_sh20, 'pp'), 'vs 上证', cls(b.ex_sh20)],
+    ['上证', (m.idx && m.idx.sh) ? m.idx.sh.toFixed(2) : '—', '', ''],
+    ['创业板', (m.idx && m.idx.cy) ? m.idx.cy.toFixed(2) : '—', '', ''],
+  ];
+  $('bank').innerHTML = cells.map(([k, v, s, c]) =>
+    `<div class="cell"><div class="k">${k}</div>
+      <div class="v ${c}">${v}</div><div class="s">${s}</div></div>`).join('');
+}
+
+function renderCard(x){
+  const b = x.breadth || {}, t = x.tier || {}, s = x.size || {}, r = x.res || {};
+  const st = x.state || '分化震荡';
+  const sc = STATE_CLS[st] || 'st-mix';
+  const gap = (t.gap === null || t.gap === undefined) ? '—' : n1(t.gap, 'pp');
+
+  // 龙头：龙1 高亮；**必须带所属面板**——「交通运输的龙一是澳洋健康」只有配上
+  // 「（冷链物流）」才是真的，否则会被读成「交通运输出了个龙头」。
+  const leads = (t.leaders || []).map((l, i) =>
+    `<div class="lb${i === 0 ? ' r1' : ''}">
+       <div class="r">龙${i + 1}${i === 0 ? ' · 领先 ' + gap : ''}</div>
+       <div class="n">${esc(l.name)}</div>
+       <div class="m"><span class="${cls(l.p20)}">20日 ${n1(l.p20, '%')}</span>
+         · ${yi(l.ltsz)} · 换手 ${(l.hsl || 0).toFixed(1)}%</div>
+       <div class="m dim">${esc(l.b || '—')} · 今 <span class="${cls(l.zaf)}">${n2(l.zaf, '%')}</span></div>
+     </div>`).join('') || '<span class="dim" style="font-size:11px">无有效龙头（K 线不足）</span>';
+
+  const thick = b.thick;
+  const nb = b.n_board || 0;
+  const barW = Math.round((b.up_ratio || 0) * 100);
+
+  return `<div class="card">
+    <div class="hd">
+      <span class="nm">${esc(x.name)}</span>
+      <span class="tag ${sc}">${esc(st)}</span>
+      <span class="dim" style="font-size:10.5px">${x.n || 0} 只 / ${nb} 个面板
+        ${(x.boards || []).length ? ' · ' + esc(boardList(x.boards)) : ''}
+        ${x.n_drop ? '<span class="dim" title="' + esc((x.dropped || []).join(' / ')) +
+            '"> · 剔泛化板 ' + x.n_drop + '</span>' : ''}</span>
+      <span style="flex:1"></span>
+      <span style="font-size:11px"><span class="${cls(x.syn5)}">5日 ${n2(x.syn5, '%')}</span>
+        · <span class="${cls(x.syn20)}">20日 ${n2(x.syn20, '%')}</span></span>
+    </div>
+    <div class="lead">${leads}</div>
+    <div class="br">
+      <span>${nb > 1 ? '面板均涨' : '上涨'} <b class="${cls((b.up_ratio || 0) - 0.5)}">${pc(b.up_ratio)}</b></span>
+      <span class="track"><i style="width:${barW}%"></i></span>
+      <span>涨超5% <b>${b.big_up === undefined ? '—' : b.big_up}</b></span>
+      <span>涨停 <b>${b.zt === undefined ? '—' : b.zt}</b></span>
+      <span>20日为正 <b>${thick === null || thick === undefined ? '—' : pc(thick)}</b></span>
+      <span>中位 <b class="${cls(b.med_zaf)}">${n2(b.med_zaf, '%')}</b></span>
+      <span>前10%门槛 <b class="${cls(b.q90_p20)}">${n1(b.q90_p20, '%')}</b></span>
+      <span class="tag ${s.style === '大票领涨' ? 'st-solo' : (s.style === '小票领涨' ? 'st-boom' : 'st-fall')}">${esc(s.style || '—')}</span>
+    </div>
+    <div class="kv">
+      <span>与上证相关 <b class="${(r.co20 || 0) >= 0.7 ? 'warn' : ''}">${co(r.co20)}</b>（60日 ${co(r.co60)}）</span>
+      <span>20日超额 <b class="${cls(r.ex20)}">${n2(r.ex20, 'pp')}</b></span>
+      <span>与创业板 <b>${co(x.cy_co20)}</b></span>
+      <span>与银行相关 <b>${co(r.co_bank)}</b></span>
+      <span>银行20日超额 <b class="${cls(r.bank_ex20)}">${n2(r.bank_ex20, 'pp')}</b></span>
+      <span>领涨股市值分位 <b>${(s.top_rank === null || s.top_rank === undefined) ? '—' : s.top_rank.toFixed(2)}</b>
+        · 市值-涨幅相关 <b>${co(s.corr)}</b></span>
+    </div>
+    <div class="evi">${(x.evidence || []).map(e => '· ' + esc(e)).join('<br>')}</div>
+  </div>`;
+}
+
+function renderList(m){
+  const L = m.list || [];
+  if (!L.length) {
+    $('list').innerHTML = `<div class="empty">
+      <b>还没有可判读的主线</b><br>
+      可能原因：全市场快照未就绪 / 板块 K 线缺失 / 基准尚未构建（每日首次约 20s）。<br>
+      ${m.err ? '当前错误：<b>' + esc(m.err) + '</b>' : ''}</div>`;
+    return;
+  }
+  const f = $('fstate').value;
+  const rows = f ? L.filter(x => x.state === f) : L;
+  $('list').innerHTML = rows.map(renderCard).join('');
+  $('lnote').textContent = f ? `筛选「${f}」：${rows.length} / ${L.length} 条` : `共 ${L.length} 条主线`;
+}
+
+function fillFilter(m){
+  const sel = $('fstate');
+  if (sel.dataset.done === '1') return;
+  const states = [];
+  (m.list || []).forEach(x => { if (states.indexOf(x.state) < 0) states.push(x.state); });
+  states.forEach(s => {
+    const o = document.createElement('option');
+    o.value = s; o.textContent = s;
+    sel.appendChild(o);
+  });
+  sel.dataset.done = '1';
+  sel.addEventListener('change', () => { if (MT) renderList(MT); });
+}
+
+function renderErr(m){
+  const e = m && m.err ? m.err : '';
+  $('herr').innerHTML = e ? `<div class="err">取数/计算异常：${esc(e)}
+    ${m.err_hm ? '（' + esc(m.err_hm) + '）' : ''}　下面显示的是上一轮成功的数据，可能已过时。</div>` : '';
+}
+
+async function tick(){
+  try {
+    const r = await fetch('/api/data?_=' + Date.now());
+    const d = await r.json();
+    MT = (d.modules || {}).m36 || {};
+    renderErr(MT);
+    renderHead(MT);
+    renderOv(MT);
+    renderBank(MT);
+    fillFilter(MT);
+    renderList(MT);
+  } catch (e) {
+    $('herr').innerHTML = `<div class="err">页面取数失败：${esc(e && e.message)}</div>`;
+  }
+}
+
+tick();
+setInterval(tick, 20000);
+</script>
+</body>
+</html>

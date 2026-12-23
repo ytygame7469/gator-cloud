@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>集合竞价 · 鳄鱼派盯盘 {{VER}}</title>
+<style>
+  :root{--bg:#0b0e14;--panel:#141a24;--panel2:#1b2330;--line:#263043;--txt:#dce3ec;
+    --dim:#7e8898;--up:#ff4d4f;--down:#22c55e;--flat:#9aa4b2;--gold:#e8b339;--blue:#4d9fff}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--txt);font:13px/1.5 "Segoe UI",system-ui,sans-serif;padding:14px 18px}
+  header{display:flex;align-items:baseline;gap:14px;margin-bottom:12px;flex-wrap:wrap}
+  h1{font-size:18px;color:var(--gold)}
+  .ts{color:var(--dim);font-size:11px}
+  .num{font-variant-numeric:tabular-nums}
+  a{color:var(--blue);text-decoration:none;font-size:12px}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:12px}
+  h3{font-size:13px;color:var(--gold);margin-bottom:8px}
+  .row{display:flex;gap:14px;flex-wrap:wrap;align-items:baseline}
+  .chip{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:2px 8px;font-size:11px}
+  .val{font-size:26px;font-weight:800}
+  table{border-collapse:collapse;width:100%}
+  td,th{padding:4px 8px;text-align:left;border-bottom:1px dashed var(--line);font-size:12px;vertical-align:top}
+  th{color:var(--dim);font-weight:400;font-size:11px;white-space:nowrap}
+  .fake{color:#ff9f43;border:1px solid #ff9f43;border-radius:4px;padding:0 6px;font-size:11px}
+  .real{color:var(--up);border:1px solid var(--up);border-radius:4px;padding:0 6px;font-size:11px}
+  .nothing{color:var(--dim);font-size:12px;padding:10px 0}
+  .mem{font-size:11px;color:var(--dim)}
+  .mem b{font-weight:400;color:var(--txt)}
+  .empty{color:var(--dim);text-align:center;padding:40px 0;font-size:13px}
+  .verdict{background:var(--panel2);border-left:3px solid var(--gold);border-radius:6px;
+    padding:8px 12px;font-size:13px;margin-top:8px}
+  .tbl-wrap{overflow-x:auto}
+  .sector-card{background:var(--panel);border:1px solid rgba(232,179,57,.4);border-radius:10px;
+    padding:10px 12px;margin-bottom:8px}
+  .sub-row{display:flex;gap:10px;align-items:baseline;border-bottom:1px dashed var(--line);
+    padding:5px 2px;font-size:12px;flex-wrap:wrap}
+  .lvb{display:inline-block;min-width:34px;text-align:center;border-radius:4px;padding:0 5px;
+    font-size:11px;font-variant-numeric:tabular-nums}
+  .lvb.b1{color:var(--dim);border:1px solid var(--line)}
+  .lvb.b2{color:#4d9fff;border:1px solid #4d9fff}
+  .lvb.b3{color:#e8b339;border:1px solid #e8b339}
+  .lvb.b4{color:#ff9f43;border:1px solid #ff9f43}
+  .lvb.b5,.lvb.b6{color:#ff4d4f;border:1px solid #ff4d4f;font-weight:700}
+  .new-row{margin-top:6px;padding:6px 8px;background:rgba(255,77,79,.06);
+    border-left:3px solid var(--up);border-radius:4px;font-size:11px;color:var(--dim)}
+  .lead-chip{color:#ff4d4f;border:1px solid #ff4d4f;border-radius:4px;padding:0 6px;font-size:11px;font-weight:700}
+  .report{display:grid;grid-template-columns:132px 1fr 260px 220px;gap:12px;align-items:center;
+    background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid rgba(255,77,79,.45);
+    border-radius:12px;padding:12px 14px;margin-bottom:12px}
+  .rphase{display:flex;gap:8px;align-items:center}
+  .rphase .dot{width:10px;height:10px;border-radius:50%;flex:none}
+  .rp1{font-size:17px;font-weight:800;line-height:1.15}
+  .rdigest{font-size:15px;font-weight:600;line-height:1.5}
+  .rattack,.ravoid{font-size:12px;line-height:1.45}
+  .rattack{border-left:3px solid var(--up);padding-left:8px}
+  .ravoid{border-left:3px solid var(--down);padding-left:8px;color:var(--dim)}
+  .sig{font-size:12px;padding:3px 0;border-bottom:1px dashed var(--line);color:var(--txt)}
+</style>
+</head>
+<body>
+<header>
+  <h1>🎯 集合竞价</h1>
+  <span class="ts">昨日涨停池竞价追踪 · 梯队 + 主线双维度 · 9:15-9:25 每6秒刷新</span>
+  <span class="ts" id="period"></span>
+  <span class="ts" id="phase_note"></span>
+  <span style="flex:1"></span>
+  <span class="ts" id="ts"></span>
+  <span class="ts" id="head_meta"></span>
+  <a href="/account">模拟账户</a>
+  <a href="/hero">🚀 主线引擎</a>
+  <a href="/position">💼 持仓跟踪</a>
+  <a href="/track">📡 候选池</a>
+  <a href="/auction">🎯 集合竞价</a>
+  <a href="/">← 返回主盯盘</a>
+  <a href="/theme">主线跟踪</a><a href="/pick">选股跟踪</a><a href="/mainline">主线结构</a>
+</header>
+<div id="body"><div class="empty">加载中…</div></div>
+
+<script>
+const $=id=>document.getElementById(id);
+const fc=v=>v>0?'var(--up)':v<0?'var(--down)':'var(--flat)';
+const sg=v=>(v>0?'+':'')+v.toFixed(2)+'%';
+const esc=s=>String(s??'').replace(/[<>&]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;'}[c]));
+// 竞价时段文案（按本机时间判：<09:15 未开始 / 09:15-09:25 采集 / >09:25 已过窗口）
+function auctionPhase(now){
+  const hm=now.getHours()*60+now.getMinutes();
+  const ymd=`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
+  const hhmm=String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0');
+  if(hm<9*60+15) return {k:'pre',txt:`竞价尚未开始（09:15 开始，当前 ${ymd} ${hhmm}）· 跟踪池已于 8:00 起自动构建`,
+                          note:'09:15 前无竞价数据（正常，不是断流）'};
+  if(hm<=9*60+25) return {k:'run',txt:`集合竞价采集中（09:15–09:25，当前 ${ymd} ${hhmm}）· 9:20 前可撤单/9:20 后不可撤`,
+                           note:'9:20 分界：9:20 后还在增加的量才算有效承接'};
+  return {k:'post',txt:`今日已过竞价窗口（09:25 后，当前 ${ymd} ${hhmm}）· 无采样记录时按此说明，不冒充「尚未开始」`,
+          note:'无采样 → 待 2026-12-23 09:15–09:25 实跑验证（auction_snap / mpre / m37）'};
+}
+
+async function tick(){
+  try{
+    const r=await fetch('/api/data',{cache:'no-store'});
+    const d=await r.json();
+    const mp=d.modules?.mpre||{};
+    // 时段与数据口径（R5：<09:15 未开始 / 09:15-09:25 采集 / >09:25 已过窗口，不冒充「尚未开始」）
+    const now=new Date();
+    const ph=auctionPhase(now);
+    const ymdNow=`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
+    const hhmmNow=String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0');
+    $('phase_note').textContent=ph.note;
+    $('head_meta').textContent=`检查时刻 ${ymdNow} ${hhmmNow} · 数据源 8643 /api/data(mpre: 东财涨停池+人气榜+腾讯竞价快照)${d.session?.bar_day?` · 行情日 ${d.session.bar_day}`:''}${d.ts?` · tick ${d.ts}`:''}`;
+    // 竞价报告（9:25 撮合后生成，置顶）
+    const rep=mp.report||null;
+    let repHtml='';
+    if(rep){
+      repHtml=`<div class="report">
+        <div class="rphase"><span class="dot" style="background:${rep.phase_color||'var(--gold)'}"></span>
+          <div><div class="rp1" style="color:${rep.phase_color||'var(--gold)'}">${esc(rep.phase)}</div>
+          <div class="ts">建议仓位 ${esc(rep.position)}</div></div></div>
+        <div class="rdigest">${esc(rep.digest)}</div>
+        <div class="rattack"><span class="ts">主攻</span><div>${esc(rep.attack)}</div></div>
+        <div class="ravoid"><span class="ts">回避</span><div>${esc(rep.avoid)}</div></div>
+      </div>
+      <div class="panel"><h3>📄 竞价报告 · ${esc(rep.date)} ${esc(rep.hm||'')}</h3>
+        ${(rep.signals||[]).map(s=>`<div class="sig">▸ ${esc(s)}</div>`).join('')}
+        <div class="ts" style="margin-top:6px">已存档 data/auction_report/${esc(rep.date)}.json · 生成后冻结不再变动</div>
+      </div>`;
+    }
+    // 盘前跟踪池（9:15 前即可见）
+    const plan=mp.plan||null;
+    let planHtml='';
+    if(plan){
+      const stkTop=(plan.stocks||[]).filter(s=>s.tag==='昨涨停');
+      const ladders={};
+      stkTop.forEach(s=>{(ladders[s.boards]=ladders[s.boards]||[]).push(s);});
+      const ladHtml=Object.keys(ladders).sort((a,b)=>b-a).map(b=>{
+        const arr=ladders[b];
+        return `<div class="sub-row"><span class="num" style="color:${b>=3?'var(--up)':'var(--gold)'}">${b}板</span>
+          <span class="ts">${arr.length}家</span>
+          <span>${arr.map(s=>`<b>${esc(s.name)}</b>${s.theme?`<span class="ts">(${esc(s.theme)})</span>`:''}`).join(' ')}</span></div>`;
+      }).join('');
+      const hot=(plan.pop_hot||[]).map(h=>`<b>${esc(h.name)}</b><span class="ts">#${h.rk}${h.rc?`(${h.rc>0?'↑'+h.rc:'↓'+Math.abs(h.rc)})`:''}·${esc(h.tag)}</span>`).join(' ');
+      const sec=(plan.sectors||[]).map(s=>`<b>${esc(s.theme)}</b><span class="ts">(${s.zt_n}涨停${s.max_board?`·${s.max_board}板`:''}${s.leader?`·龙${esc(s.leader)}`:''})</span>`).join(' ');
+      planHtml=`<div class="panel"><h3>📋 盘前跟踪池 · 构建于 ${esc(plan.built||'')}</h3>
+        <div style="margin-bottom:6px"><span class="ts">板块池（昨日主线/候选）：</span> ${sec||'<span class="ts">待主线引擎产出</span>'}</div>
+        <div style="margin-bottom:6px"><span class="ts">人气榜异动：</span> ${hot||'<span class="ts">暂无</span>'}</div>
+        ${ladHtml?`<details open><summary class="ts" style="cursor:pointer">个股池 · 昨日涨停梯队（${stkTop.length}家）</summary>${ladHtml}</details>`:''}
+        </div>`;
+    }
+    if(!mp.hm||mp.n==null){
+      const post=ph.k==='post';
+      $('body').innerHTML=repHtml+planHtml+`<div class="panel"><div class="empty">
+        ${repHtml?'':`<b>${esc(post?'今日已过竞价窗口，暂无采样记录（待下一交易日 09:15–09:25 实跑）':ph.txt)}</b>`}
+        <span class="ts" style="display:block;margin-top:6px">${esc(ph.note)}</span>
+        <span class="ts" style="display:block;margin-top:4px">数据源：8643 /api/data · mpre 未产出 · as_of ${ymdNow} ${hhmmNow} · 口径：昨日涨停池竞价涨幅(现价/昨收−1)，未含费用滑点</span>
+      </div></div>`;
+      $('period').innerHTML=post?'<span class="fake">已过竞价窗口</span>':(ph.k==='run'?'<span class="real">竞价采集中</span>':'<span class="fake">未到竞价</span>');
+      $('ts').textContent='检查时刻 '+ymdNow+' '+hhmmNow;
+      return;
+    }
+    const hm=mp.hm||'';
+    const fake=parseInt(hm.slice(0,2))*60+parseInt(hm.slice(3,5))<560;
+    $('period').innerHTML=fake?'<span class="fake">假单期 9:15-9:20（可撤单）</span>':'<span class="real">真实竞价口径 9:20+</span>';
+    $('ts').textContent='数据时刻 '+ymdNow+' '+hm+' (竞价快照 as_of 09:15–09:25)';
+
+    // 指数竞价
+    const idx=(mp.idx||[]).map(i=>`<span class="chip">${i.name} <b class="num" style="color:${fc(i.gap)}">${sg(i.gap)}</b></span>`).join('');
+    // 总览
+    const hiC=mp.hi_n>0?'var(--up)':(mp.hi_n===0&&mp.n>0?'var(--down)':'var(--flat)');
+    const ov=`<div class="panel"><div class="row" style="align-items:center">
+      ${idx?`<span>${idx}</span>`:''}
+      <span style="margin-left:10px">昨日涨停 <b class="num">${mp.n}</b> 家</span>
+      <span class="chip">竞价均 <b class="num" style="color:${fc(mp.avg_gap)}">${sg(mp.avg_gap)}</b></span>
+      <span class="chip">≥3% <b class="num" style="color:${hiC}">${mp.hi_n}</b> 家</span>
+      <span class="chip">≤-2% <b class="num" style="color:var(--down)">${mp.lo_n}</b> 家</span>
+      ${mp.top?`<span class="chip">最高板 ${mp.top.boards}板 <b>${esc(mp.top.name)}</b> <b class="num" style="color:${fc(mp.top.gap)}">${sg(mp.top.gap)}</b></span>`:''}
+      ${mp.leader?`<span class="lead-chip">👑 全场龙一 ${esc(mp.leader.name)} ${mp.leader.boards}板${mp.leader.theme?'·'+esc(mp.leader.theme):''} ${sg(mp.leader.gap)}</span>`:''}
+    </div>${mp.verdict?`<div class="verdict">${esc(mp.verdict)}</div>`:''}</div>`;
+
+    // 梯队分层
+    const lad=(mp.ladder||[]).map(g=>{
+      const mem=g.mem.map(m=>`<b style="color:${fc(m.gap)}">${esc(m.name)}${sg(m.gap)}</b>`).join(' ');
+      return `<tr><td class="num">${g.boards}板</td><td class="num">${g.n}</td>
+        <td class="num" style="color:${fc(g.avg)}">${sg(g.avg)}</td>
+        <td class="num">${g.up_n}/${g.n}</td><td class="num" style="color:${g.hi_n?'var(--up)':'var(--dim)'}">${g.hi_n}</td>
+        <td class="mem">${mem}</td></tr>`;
+    }).join('');
+    const ladCard=lad?`<div class="panel"><h3>涨停梯队竞价（按板数分层）</h3><div class="tbl-wrap"><table>
+      <tr><th>梯队</th><th>家数</th><th>均高开</th><th>红盘</th><th>≥3%</th><th>成员(竞价涨幅)</th></tr>${lad}</table></div>
+      <div class="ts" style="margin-top:6px">读法：高板梯队红盘率>50%且均>+3% → 情绪延续；高板梯队普遍低开 → 退潮预警</div></div>`:'';
+
+    // 板块竞价梯队（龙一 + 6/5/4/3/2/1 分层 + 新增竞价强势）
+    const mlCards=(mp.mainline||[]).filter(t=>t.theme&&t.theme!=='未归类').map(t=>{
+      const lad=(t.ladder||[]).map(g=>{
+        const mem=g.mem.map(m=>`<b style="color:${fc(m.gap)}">${esc(m.name)}${sg(m.gap)}</b>`).join(' ');
+        return `<div class="sub-row"><span class="lvb b${Math.min(g.boards,6)}">${g.boards}板</span>
+          <span class="ts">${g.mem.length}家·均<b style="color:${fc(g.avg)}">${sg(g.avg)}</b></span>
+          <span>${mem}</span></div>`;
+      }).join('');
+      const nw=(t.new||[]).map(s=>`<b style="color:${fc(s.gap)}">${esc(s.name)}${sg(s.gap)}</b>`).join(' ');
+      const lead=t.leader?`<span class="lead-chip">龙一 ${esc(t.leader.name)} ${t.leader.boards}板 ${sg(t.leader.gap)}</span>`:'';
+      return `<div class="sector-card"><div class="row" style="align-items:baseline">
+        <b style="font-size:15px;color:var(--gold)">${esc(t.theme)}</b>
+        <span class="chip">${t.n}家·均<b style="color:${fc(t.avg)}">${sg(t.avg)}</b></span>
+        <span class="chip">红盘<b style="color:${t.up_rate>=60?'var(--up)':t.up_rate>=40?'var(--gold)':'var(--down)'}">${t.up_rate}%</b></span>
+        <span class="chip">最高<b>${t.mb}</b>板</span>
+        <span class="chip">≥3% <b style="color:${t.hi?'var(--up)':'var(--dim)'}">${t.hi}</b></span>
+        ${lead}
+      </div>${lad}${nw?`<div class="new-row">🔥 新增竞价强势（非昨日涨停·竞价≥3%）：${nw}</div>`:''}</div>`;
+    }).join('');
+    const mlCard=mlCards?`<div class="panel"><h3>🏆 板块竞价梯队（按题材聚合 · 龙一 + 连板分层）</h3>${mlCards}
+      <div class="ts" style="margin-top:6px">读法：龙一高开+梯队 6→1 板完整 → 主线延续；高板核低开 → 退潮；新增强势多 → 板块扩散</div></div>`:'';
+
+    // 明细榜
+    const rows=(mp.rows||[]).map((r,i)=>`<tr><td class="num">${i+1}</td><td>${esc(r.name)}</td>
+      <td class="num">${esc(r.code)}</td><td class="num">${r.boards}板</td>
+      <td class="mem">${esc(r.theme||'')}</td>
+      <td class="num" style="color:${fc(r.gap)}">${sg(r.gap)}</td>
+      <td class="num">${r.price??''}</td></tr>`).join('');
+    const rowCard=rows?`<div class="panel"><h3>昨日涨停股竞价榜（前20）</h3><div class="tbl-wrap"><table>
+      <tr><th>#</th><th>名称</th><th>代码</th><th>板数</th><th>题材</th><th>竞价</th><th>价</th></tr>${rows}</table></div></div>`:'';
+
+    // 人气榜异动股竞价
+    const popRows=(mp.pop_rows||[]).map(r=>`<tr><td>${esc(r.name)}</td><td class="num">${esc(r.code)}</td>
+      <td class="num">#${r.rk??'--'}${r.rc?` <span style="color:${r.rc>0?'var(--up)':'var(--down)'}">${r.rc>0?'↑'+r.rc:'↓'+Math.abs(r.rc)}</span>`:''}</td>
+      <td class="num" style="color:${fc(r.gap)}">${sg(r.gap)}</td><td class="num">${r.price??''}</td></tr>`).join('');
+    const popCard=popRows?`<div class="panel"><h3>🔥 人气榜异动股 · 竞价跟踪</h3><div class="tbl-wrap"><table>
+      <tr><th>名称</th><th>代码</th><th>人气排名</th><th>竞价</th><th>价</th></tr>${popRows}</table></div>
+      <div class="ts" style="margin-top:6px">读法：人气剧变股竞价高开且放量 → 资金关注度前置；低开 → 人气虚火</div></div>`:'';
+
+    $('body').innerHTML=repHtml+planHtml+ov+popCard+ladCard+mlCard+rowCard+
+      `<div class="ts" style="margin-top:4px">${esc(mp.note||'')} · 数据源：东财昨日涨停池/人气榜 + 腾讯竞价快照 + 本地题材库</div>`;
+  }catch(e){
+    $('body').innerHTML=`<div class="panel nothing">数据获取失败：${esc(e.message)}</div>`;
+  }
+}
+tick();
+setInterval(tick,6000);
+</script>
+</body>
+</html>
