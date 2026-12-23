@@ -72,6 +72,9 @@ def _cache_read():
 def _cache_write(data):
     """原子写缓存（Windows 上 os.replace 遇 WinError 5 重试）。失败不影响主流程。"""
     p = _cache_path()
+    data = {k: v for k, v in data.items()
+            if k not in ("stale", "stale_reason", "stale_since", "cache_saved_at")}
+    data["stale"] = False
     try:
         p.parent.mkdir(parents=True, exist_ok=True)
         raw = json.dumps({"version": BREADTH_CACHE_VERSION, "saved_at": _now(), "data": data},
