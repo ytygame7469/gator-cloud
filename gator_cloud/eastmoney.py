@@ -139,6 +139,15 @@ def _breadth_eastmoney():
 
 def breadth():
     """全市场涨跌家数：东财主源 → 新浪兜底 → 本地缓存（stale=true 保留原始 as_of）。"""
+    # 同花顺全市场快照优先（一次全量约10秒）；东财 clist 云端常挂死只作第二源
+    try:
+        from .sources import hithink_breadth
+        res = hithink_breadth()
+        res["cache_as_of"] = res["as_of"]
+        _cache_write(res)
+        return res
+    except Exception as e:
+        hithink_err = f"{type(e).__name__}: {e}"
     em_err = None
     try:
         # 东财 clist 云端经常断连/挂死：给 20 秒预算，超时直接切新浪，不拖整轮
@@ -172,7 +181,7 @@ def breadth():
     if cached:
         data = dict(cached.get("data") or {})
         data["stale"] = True
-        data["stale_reason"] = f"东财断连({em_err[:100]})；新浪兜底失败({sina_err[:100]})"
+        data["stale_reason"] = f"同花顺失败({hithink_err[:80]})；东财断连({em_err[:80]})；新浪兜底失败({sina_err[:80]})"
         data["stale_since"] = _now()
         data["cache_saved_at"] = cached.get("saved_at")
         # 原始 as_of 保持不变：页面据此明示「家数数据截至 HH:MM，源断连用缓存」
